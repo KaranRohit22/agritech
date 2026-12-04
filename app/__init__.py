@@ -9,7 +9,7 @@ os.environ.setdefault("DISABLE_SQLALCHEMY_CEXT", "1")
 
 import click
 from dotenv import load_dotenv
-from flask import Flask, g, render_template, session
+from flask import Flask, g, jsonify, render_template, request, session
 
 from app.auth.decorators import load_current_user
 from app.config import CONFIG_BY_NAME
@@ -23,10 +23,12 @@ from app.services.treatment_kb import ensure_starter_disease_kb
 
 def create_app(config_name: str | None = None) -> Flask:
     load_dotenv()
-    env_name = config_name or os.getenv("FLASK_ENV", "development")
+    default_env = "production" if os.getenv("VERCEL_ENV") == "production" else "development"
+    env_name = config_name or os.getenv("FLASK_ENV", default_env)
     cfg_class = CONFIG_BY_NAME.get(env_name, CONFIG_BY_NAME["development"])
 
-    app = Flask(__name__, instance_relative_config=True)
+    instance_path = "/tmp/instance" if os.getenv("VERCEL") else None
+    app = Flask(__name__, instance_relative_config=True, instance_path=instance_path)
     app.config.from_object(cfg_class)
 
     Path(app.instance_path).mkdir(parents=True, exist_ok=True)
@@ -36,6 +38,15 @@ def create_app(config_name: str | None = None) -> Flask:
     migrate.init_app(app, db)
     csrf.init_app(app)
     limiter.init_app(app)
+
+    if os.getenv("VERCEL") and env_name != "testing":
+        from sqlalchemy import inspect
+
+        with app.app_context():
+            if not inspect(db.engine).has_table("users"):
+                db.create_all()
+                ensure_starter_disease_kb()
+                ensure_starter_knowledge_articles()
 
     from app.auth.routes import auth_bp
     from app.routes.admin import admin_bp
@@ -80,6 +91,19 @@ def create_app(config_name: str | None = None) -> Flask:
     @app.errorhandler(404)
     def _not_found(_err):
         return render_template("errors/404.html"), 404
+
+    @app.errorhandler(413)
+    def _payload_too_large(_err):
+        if request.accept_mimetypes.best == "application/json":
+            return jsonify({"error": "Uploaded file exceeds maximum allowed size."}), 413
+        return render_template("errors/413.html"), 413
+
+    @app.errorhandler(500)
+    def _server_error(_err):
+        db.session.rollback()
+        if request.accept_mimetypes.best == "application/json":
+            return jsonify({"error": "Unexpected internal server error."}), 500
+        return render_template("errors/500.html"), 500
 
     _register_cli_commands(app)
     return app

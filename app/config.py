@@ -8,6 +8,18 @@ from pathlib import Path
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+IS_VERCEL = bool(os.getenv("VERCEL"))
+
+
+def _resolve_database_uri() -> str:
+    raw = (os.getenv("DATABASE_URL") or "").strip()
+    if raw:
+        if raw.startswith("postgres://"):
+            return raw.replace("postgres://", "postgresql://", 1)
+        return raw
+    if IS_VERCEL:
+        return "sqlite:////tmp/agritech.db"
+    return f"sqlite:///{(BASE_DIR / 'instance' / 'agritech.db').as_posix()}"
 
 
 class Config:
@@ -16,16 +28,14 @@ class Config:
     APP_NAME = "AgriTech"
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-insecure-change-in-production")
 
-    SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL") or (
-        f"sqlite:///{(BASE_DIR / 'instance' / 'agritech.db').as_posix()}"
-    )
+    SQLALCHEMY_DATABASE_URI = _resolve_database_uri()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
 
     # Upload & AI inference limits
     MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "8"))
     MAX_CONTENT_LENGTH = MAX_UPLOAD_MB * 1024 * 1024
-    UPLOAD_FOLDER = str(BASE_DIR / "uploads")
+    UPLOAD_FOLDER = "/tmp/uploads" if IS_VERCEL else str(BASE_DIR / "uploads")
     ALLOWED_IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
 
     YOLO_MODEL_PATH = os.getenv("YOLO_MODEL_PATH", "")

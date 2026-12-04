@@ -11,10 +11,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import cv2
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 from werkzeug.datastructures import FileStorage
+
+try:
+    import cv2  # type: ignore[import-not-found]
+except ImportError:
+    cv2 = None
 
 _MODEL_LOCK = threading.Lock()
 _MODEL_INSTANCE: Any = None
@@ -120,9 +124,22 @@ def validate_and_assess_image(
         )
 
     notes: list[str] = []
-    gray = cv2.cvtColor(np_img, cv2.COLOR_RGB2GRAY)
-    blur_score = float(cv2.Laplacian(gray, cv2.CV_64F).var())
-    brightness = float(np.mean(gray))
+    if cv2 is not None:
+        gray = cv2.cvtColor(np_img, cv2.COLOR_RGB2GRAY)
+        blur_score = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+        brightness = float(np.mean(gray))
+    else:
+        gray = np.asarray(rgb_img.convert("L"), dtype=np.float64)
+        padded = np.pad(gray, 1, mode="edge")
+        lap = (
+            padded[:-2, 1:-1]
+            + padded[2:, 1:-1]
+            + padded[1:-1, :-2]
+            + padded[1:-1, 2:]
+            - 4.0 * gray
+        )
+        blur_score = float(np.var(lap))
+        brightness = float(np.mean(gray))
 
     if blur_score < 35.0:
         notes.append("Photo appears blurry; hold the camera steady and refocus on the leaf.")
@@ -191,13 +208,13 @@ def run_plant_disease_inference(
     except (OSError, ImportError) as exc:
         return {
             "ok": False,
-            "error": f"PyTorch / YOLO runtime could not be loaded on this host ({exc}). Check your Python environment or use Expo Demo Mode.",
+            "error": f"PyTorch / YOLO runtime could not be loaded on this host ({exc}). Check your Python environment and system policies.",
         }
 
     if model is None:
         return {
             "ok": False,
-            "error": "YOLO11m model weights are not configured on this server (YOLO_MODEL_PATH). Enable Expo Demo Mode to preview sample screening or configure your .pt weights path in .env.",
+            "error": "YOLO11m model weights are not configured on this server (YOLO_MODEL_PATH). Configure a valid .pt weights path in .env.",
         }
 
     with Image.open(io.BytesIO(raw_bytes)) as img:

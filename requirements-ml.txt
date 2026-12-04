@@ -1,0 +1,8 @@
+# Optional heavy local ML dependencies (not bundled into serverless deployments like Vercel)
+# Install locally for YOLO11m .pt leaf disease inference:
+#   pip install -r requirements-ml.txt
+opencv-python>=4.9.0
+ultralytics>=8.3.0
+torch>=2.3.0
+cleanvision>=0.3.7
+ImageHash>=4.3.2

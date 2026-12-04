@@ -1,0 +1,17 @@
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+instance/
+*.db
+*.sqlite3
+uploads/
+tests/
+models/*.pt
+models/*.onnx
+.env
+.env.local
+logs/
+*.log
