@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}{{ t('auth.register_title') }}{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 780px; margin: 1rem auto; padding: 1.75rem;">
+  <span class="eyebrow-pill" style="margin-bottom:0.65rem;"><i data-lucide="user-plus" class="icon" style="width:14px;height:14px;"></i> {{ t('nav.register') }}</span>
+  <h1 style="margin:0.25rem 0 0.35rem; font-size: 1.55rem;">{{ t('auth.register_title') }}</h1>
+  <p class="muted" style="margin-top:0;">{{ t('auth.instant_activation_note') }}</p>
+
+  <form method="post" action="{{ url_for('auth.register') }}" id="register-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="form-group">
+      <label for="role-select">{{ t('auth.select_role') }}</label>
+      <select id="role-select" name="role" required>
+        <option value="farmer" {% if selected_role == 'farmer' %}selected{% endif %}>{{ t('roles.farmer') }}</option>
+        <option value="buyer" {% if selected_role == 'buyer' %}selected{% endif %}>{{ t('roles.buyer') }}</option>
+        <option value="shop_owner" {% if selected_role == 'shop_owner' %}selected{% endif %}>{{ t('roles.shop_owner') }}</option>
+      </select>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="form-group">
+        <label for="full_name">{{ t('auth.full_name') }} *</label>
+        <input id="full_name" name="full_name" type="text" required minlength="2">
+      </div>
+      <div class="form-group">
+        <label for="preferred_language">{{ t('auth.language') }}</label>
+        <select id="preferred_language" name="preferred_language">
+          <option value="en" {% if current_lang == 'en' %}selected{% endif %}>English</option>
+          <option value="hi" {% if current_lang == 'hi' %}selected{% endif %}>हिन्दी</option>
+          <option value="gu" {% if current_lang == 'gu' %}selected{% endif %}>ગુજરાતી</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="email">{{ t('auth.email') }}</label>
+        <input id="email" name="email" type="email" autocomplete="email">
+      </div>
+      <div class="form-group">
+        <label for="phone">{{ t('auth.phone') }}</label>
+        <input id="phone" name="phone" type="tel" autocomplete="tel" placeholder="+919876543210">
+      </div>
+      <div class="form-group">
+        <label for="district">{{ t('auth.district') }} *</label>
+        <input id="district" name="district" type="text" required placeholder="Anand / Rajkot / Surat">
+      </div>
+      <div class="form-group">
+        <label for="city_village">{{ t('auth.city_village') }}</label>
+        <input id="city_village" name="city_village" type="text">
+      </div>
+    </div>
+
+    <div id="farmer-fields" class="role-fields">
+      <div class="grid grid-2">
+        <div class="form-group">
+          <label for="primary_crop">{{ t('auth.primary_crop') }}</label>
+          <input id="primary_crop" name="primary_crop" type="text">
+        </div>
+        <div class="form-group">
+          <label for="soil_type">{{ t('auth.soil_type') }}</label>
+          <input id="soil_type" name="soil_type" type="text">
+        </div>
+      </div>
+    </div>
+
+    <div id="buyer-fields" class="role-fields" style="display:none;">
+      <div class="grid grid-2">
+        <div class="form-group">
+          <label for="business_name">{{ t('auth.business_name') }} *</label>
+          <input id="business_name" name="business_name" type="text">
+        </div>
+        <div class="form-group">
+          <label for="buyer_address">{{ t('auth.business_address') }}</label>
+          <input id="buyer_address" name="address" type="text">
+        </div>
+      </div>
+    </div>
+
+    <div id="shop_owner-fields" class="role-fields" style="display:none;">
+      <div class="grid grid-2">
+        <div class="form-group">
+          <label for="shop_name">{{ t('auth.shop_name') }} *</label>
+          <input id="shop_name" name="shop_name" type="text">
+        </div>
+        <div class="form-group">
+          <label for="shop_address">{{ t('auth.shop_address') }}</label>
+          <input id="shop_address" name="address" type="text">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>{{ t('shops.category') }}</label>
+        <div style="display:flex; gap:1rem; flex-wrap:wrap;">
+          <label style="display:flex; gap:0.4rem; align-items:center; font-weight:500;">
+            <input type="checkbox" name="categories" value="seeds" checked style="width:auto;"> {{ t('shops.seeds') }}
+          </label>
+          <label style="display:flex; gap:0.4rem; align-items:center; font-weight:500;">
+            <input type="checkbox" name="categories" value="fertilizers" checked style="width:auto;"> {{ t('shops.fertilizers') }}
+          </label>
+          <label style="display:flex; gap:0.4rem; align-items:center; font-weight:500;">
+            <input type="checkbox" name="categories" value="crop_care" checked style="width:auto;"> {{ t('shops.crop_care') }}
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="form-group">
+        <label for="password">{{ t('auth.password_label') }} *</label>
+        <input id="password" name="password" type="password" required minlength="8" autocomplete="new-password">
+      </div>
+      <div class="form-group">
+        <label for="confirm_password">{{ t('auth.confirm_password') }} *</label>
+        <input id="confirm_password" name="confirm_password" type="password" required minlength="8" autocomplete="new-password">
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary btn-lg">{{ t('auth.submit_register') }}</button>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const select = document.getElementById("role-select");
+  const sections = {
+    farmer: document.getElementById("farmer-fields"),
+    buyer: document.getElementById("buyer-fields"),
+    shop_owner: document.getElementById("shop_owner-fields"),
+  };
+  const sync = () => {
+    const val = select.value;
+    Object.entries(sections).forEach(([k, el]) => {
+      el.style.display = k === val ? "block" : "none";
+      el.querySelectorAll("input[name='address']").forEach((inp) => { inp.disabled = k !== val; });
+    });
+  };
+  select.addEventListener("change", sync);
+  sync();
+});
+</script>
+{% endblock %}

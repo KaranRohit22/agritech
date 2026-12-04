@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ t('copilot.title') }}{% endblock %}
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
+  <div>
+    <h1 style="margin:0;">{{ t('copilot.title') }}</h1>
+    <p class="muted" style="margin:0.2rem 0 0 0;">{{ t('copilot.subtitle') }}</p>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2 class="card-title">{{ t('copilot.action_plan_for') }} ({{ plan.district }})</h2>
+    {% if plan.actions %}
+      {% for act in plan.actions %}
+        <div style="padding:0.75rem 0; border-bottom:1px solid var(--border-color);">
+          <span class="badge badge-{{ 'warning' if act.priority == 'High' else 'info' }}">{{ act.priority }}</span>
+          <p style="margin:0.35rem 0; font-weight:600;">{{ act.title }}</p>
+          <p class="muted" style="margin:0; font-size:0.85rem;">
+            {{ t('copilot.why_shown') }}: {{ act.why }}<br>
+            {{ t('dashboard.source_label') }}: {{ act.source }}
+          </p>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="muted">{{ t('dashboard.no_data') }}</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 class="card-title">{{ t('copilot.missing_info') }}</h2>
+    {% if plan.missing_info %}
+      <ul>{% for m in plan.missing_info %}<li style="margin-bottom:0.45rem;">{{ m }}</li>{% endfor %}</ul>
+    {% else %}
+      <p class="muted">{{ t('dashboard.no_data') }}</p>
+    {% endif %}
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:1rem;">
+      <a class="btn btn-outline btn-sm" href="{{ url_for('farmer.disease_detect') }}">{{ t('nav.disease_detect') }}</a>
+      <a class="btn btn-outline btn-sm" href="{{ url_for('farmer.crops') }}">{{ t('nav.crops') }}</a>
+      <a class="btn btn-outline btn-sm" href="{{ url_for('farmer.crop_recommend') }}">{{ t('nav.crop_recommend') }}</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+

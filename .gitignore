@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# Environment & Secrets
+.env
+.env.local
+
+# Local DB / Uploads / Model Weights
+instance/
+*.db
+*.sqlite3
+uploads/
+models/*.pt
+models/*.onnx
+!models/.gitkeep
+
+# Logs
+logs/
+*.log
+

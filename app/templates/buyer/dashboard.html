@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ t('roles.buyer') }} {{ t('nav.dashboard') }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ t('dashboard.welcome', name=user.full_name) }}</h1>
+    <p>
+      {{ user.buyer_profile.business_name if user.buyer_profile else '' }} •
+      <span class="badge badge-{{ 'success' if user.buyer_profile and user.buyer_profile.verification_status == 'approved' else 'warning' }}">
+        {{ t('status.' + (user.buyer_profile.verification_status if user.buyer_profile else 'pending_verification')) }}
+      </span>
+    </p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('buyer.offers') }}"><i data-lucide="plus-circle" class="icon"></i> {{ t('nav.buyer_offers') }}</a>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2 class="card-title"><i data-lucide="tag" class="icon" style="color:var(--accent);"></i> {{ t('nav.buyer_offers') }}</h2>
+    {% if offers %}
+      {% for o in offers[:5] %}
+        <div style="padding:0.55rem 0; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; gap:0.5rem;">
+          <span><strong>{{ o.crop_name }}</strong> — {{ o.price_per_unit }} {{ o.price_unit }} ({{ o.quantity }} {{ o.quantity_unit }})</span>
+          <span class="badge badge-{{ 'success' if o.verification_status == 'approved' else 'warning' }}">{{ t('status.' + o.verification_status) }}</span>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state"><p class="muted">{{ t('dashboard.no_data') }}</p></div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 class="card-title"><i data-lucide="message-square" class="icon" style="color:var(--accent);"></i> {{ t('nav.enquiries') }}</h2>
+    {% if enquiries %}
+      {% for e in enquiries[:5] %}
+        <div style="padding:0.55rem 0; border-bottom:1px solid var(--border-color);">
+          <strong>{{ e.sender.full_name }}</strong>: {{ e.message }}<br>
+          <span class="badge badge-info">{{ t('status.' + e.status) }}</span>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state"><p class="muted">{{ t('dashboard.no_data') }}</p></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

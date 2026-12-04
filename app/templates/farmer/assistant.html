@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ t('assistant.title') }}{% endblock %}
+{% block content %}
+<h1 style="margin-top:0;">{{ t('assistant.title') }}</h1>
+<p class="muted">{{ t('assistant.subtitle') }}</p>
+
+<div class="card" style="margin-bottom:1rem;">
+  <form method="post" style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input name="question" type="text" value="{{ question }}" placeholder="{{ t('assistant.ask_placeholder') }}" required style="flex:1; min-width:240px;">
+    <button type="submit" class="btn btn-primary">{{ t('assistant.ask_btn') }}</button>
+  </form>
+</div>
+
+{% if response %}
+  <div class="card" style="margin-bottom:1rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <h2 class="card-title" style="margin:0;">{{ t('assistant.answer_title') }}</h2>
+      <span class="badge badge-info">{{ t('assistant.grounding_note') }}</span>
+    </div>
+    <p style="margin:0.7rem 0;">{{ response.answer }}</p>
+    <p class="muted" style="margin:0; font-size:0.84rem;">
+      {{ t('dashboard.source_label') }}: {{ response.sources|join(' • ') }}
+    </p>
+  </div>
+{% endif %}
+
+<div class="card">
+  <h2 class="card-title">{{ t('assistant.curated_topics') }}</h2>
+  <div class="grid grid-2">
+    {% for item in curated %}
+      <div style="border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:0.9rem;">
+        <span class="badge badge-success">{{ item.category }}</span>
+        <h3 style="font-size:1rem; margin:0.4rem 0;">{{ item.title }}</h3>
+        <p class="muted" style="margin:0 0 0.4rem 0;">{{ item.answer }}</p>
+        <small class="muted">{{ t('dashboard.source_label') }}: {{ item.source }}</small>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+

@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}{{ t('history.title') }}{% endblock %}
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.6rem; margin-bottom:1rem;">
+  <h1 style="margin:0;">{{ t('history.title') }}</h1>
+  <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+    <a class="btn btn-outline btn-sm" href="{{ url_for('farmer.export_csv', kind='scans') }}">{{ t('history.export_csv') }} ({{ t('history.scans_tab') }})</a>
+    <a class="btn btn-outline btn-sm" href="{{ url_for('farmer.export_csv', kind='activities') }}">{{ t('history.export_csv') }} ({{ t('history.activity_tab') }})</a>
+    <a class="btn btn-outline btn-sm" href="{{ url_for('farmer.export_csv', kind='recommendations') }}">{{ t('history.export_csv') }} ({{ t('history.crops_tab') }})</a>
+  </div>
+</div>
+
+<div class="grid grid-2" style="margin-bottom:1rem;">
+  <div class="card">
+    <h2 class="card-title">{{ t('history.scans_tab') }}</h2>
+    {% if scans_page.items %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>{{ t('disease.result_title') }}</th><th>{{ t('disease.confidence') }}</th><th>{{ t('dashboard.updated_label') }}</th><th>{{ t('common.delete') }}</th></tr></thead>
+          <tbody>
+            {% for s in scans_page.items %}
+              <tr>
+                <td>
+                  <a href="{{ url_for('farmer.analysis_report', analysis_id=s.id) }}">{{ s.predicted_class or s.status }}</a>
+                </td>
+                <td>{{ ((s.confidence or 0)*100)|round(1) }}%</td>
+                <td class="muted">{{ s.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                <td>
+                  <form method="post" action="{{ url_for('farmer.delete_analysis', analysis_id=s.id) }}" style="margin:0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger btn-sm">{{ t('common.delete') }}</button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if scans_page.pages > 1 %}
+        <div class="pagination">
+          {% if scans_page.has_prev %}<a class="btn btn-outline btn-sm" href="{{ url_for('farmer.history', page=scans_page.prev_num) }}">{{ t('common.prev') }}</a>{% endif %}
+          <span class="muted">{{ t('common.page_info', page=scans_page.page, pages=scans_page.pages) }}</span>
+          {% if scans_page.has_next %}<a class="btn btn-outline btn-sm" href="{{ url_for('farmer.history', page=scans_page.next_num) }}">{{ t('common.next') }}</a>{% endif %}
+        </div>
+      {% endif %}
+    {% else %}
+      <p class="muted">{{ t('dashboard.no_data') }}</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 class="card-title">{{ t('history.activity_tab') }}</h2>
+    <form method="post" style="margin-bottom:0.85rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="log_activity">
+      <div class="grid grid-2">
+        <div class="form-group" style="margin:0;"><input name="title" type="text" required placeholder="{{ t('history.activity_title') }}"></div>
+        <div class="form-group" style="margin:0;"><input name="details" type="text" placeholder="{{ t('history.activity_details') }}"></div>
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm" style="margin-top:0.5rem;">{{ t('history.log_activity') }}</button>
+    </form>
+    {% if activities %}
+      {% for act in activities[:10] %}
+        <div style="padding:0.45rem 0; border-bottom:1px solid var(--border-color);">
+          <span class="badge badge-info">{{ act.activity_type }}</span>
+          <strong>{{ act.title }}</strong>
+          {% if act.details %}<br><span class="muted">{{ act.details }}</span>{% endif %}
+          <br><small class="muted">{{ act.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="muted">{{ t('dashboard.no_data') }}</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2 class="card-title">{{ t('history.crops_tab') }}</h2>
+    {% if recs %}
+      {% for r in recs %}
+        <div style="padding:0.5rem 0; border-bottom:1px solid var(--border-color);">
+          <strong>{{ r.district }}</strong> ({{ r.season or '-' }} / {{ r.soil_type or '-' }})<br>
+          <span class="muted">{{ r.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="muted">{{ t('dashboard.no_data') }}</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 class="card-title">{{ t('history.enquiry_tab') }}</h2>
+    {% if enquiries %}
+      {% for e in enquiries %}
+        <div style="padding:0.65rem 0; border-bottom:1px solid var(--border-color);">
+          <div style="display:flex; justify-content:space-between;">
+            <strong>{{ e.target_user.full_name }} ({{ t('roles.' + e.target_role) }})</strong>
+            <span class="badge badge-info">{{ t('status.' + e.status) }}</span>
+          </div>
+          {% for msg in e.messages %}
+            <p style="margin:0.25rem 0; font-size:0.88rem;"><strong>{{ msg.author.full_name }}:</strong> {{ msg.body }}</p>
+          {% endfor %}
+          <form method="post" style="display:flex; gap:0.4rem; margin-top:0.4rem;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="reply_enquiry">
+            <input type="hidden" name="enquiry_id" value="{{ e.id }}">
+            <input name="body" type="text" required>
+            <button type="submit" class="btn btn-outline btn-sm">{{ t('common.reply') }}</button>
+          </form>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="muted">{{ t('dashboard.no_data') }}</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+

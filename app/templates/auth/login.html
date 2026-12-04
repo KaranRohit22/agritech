@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ t('auth.login_title') }}{% endblock %}
+{% block content %}
+<div class="grid grid-2" style="max-width: 940px; margin: 1.5rem auto; align-items: stretch;">
+  <div class="card" style="padding: 1.75rem;">
+    <span class="eyebrow-pill" style="margin-bottom:0.75rem;"><i data-lucide="log-in" class="icon" style="width:14px;height:14px;"></i> {{ t('nav.login') }}</span>
+    <h1 style="margin:0.3rem 0 0.25rem; font-size:1.55rem;">{{ t('auth.login_title') }}</h1>
+    <p class="muted" style="margin-top:0;">{{ t('app.tagline') }}</p>
+    <form method="post" action="{{ url_for('auth.login') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
+      <div class="form-group">
+        <label for="identifier">{{ t('auth.identifier_label') }}</label>
+        <input id="identifier" name="identifier" type="text" required autocomplete="username">
+      </div>
+      <div class="form-group">
+        <label for="password">{{ t('auth.password_label') }}</label>
+        <input id="password" name="password" type="password" required autocomplete="current-password">
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-top:1rem;">
+        <button type="submit" class="btn btn-primary">{{ t('auth.submit_login') }}</button>
+        <a href="{{ url_for('auth.forgot_password') }}">{{ t('auth.forgot_password') }}</a>
+      </div>
+    </form>
+  </div>
+
+  <div class="card" style="padding: 1.75rem; background: linear-gradient(145deg, var(--bg-surface), var(--accent-soft)); display:flex; flex-direction:column; justify-content:space-between;">
+    <div>
+      <h2 class="card-title"><i data-lucide="sprout" class="icon" style="color:var(--accent);"></i> {{ t('auth.register_title') }}</h2>
+      <p class="muted">{{ t('auth.instant_activation_note') }}</p>
+      <ul class="muted" style="padding-left:1.15rem; margin:0.75rem 0;">
+        <li>{{ t('roles.farmer') }} — {{ t('home.f1_title') }} & {{ t('home.f5_title') }}</li>
+        <li>{{ t('roles.buyer') }} — {{ t('market.publish_offer') }}</li>
+        <li>{{ t('roles.shop_owner') }} — {{ t('shops.add_product') }}</li>
+      </ul>
+    </div>
+    <div style="border-top:1px solid var(--border-color); padding-top:1rem; margin-top:1.25rem;">
+      <a class="btn btn-primary" href="{{ url_for('auth.register') }}">{{ t('auth.submit_register') }}</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

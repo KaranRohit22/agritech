@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ t('risk.title') }}{% endblock %}
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
+  <div>
+    <h1 style="margin:0;">{{ t('risk.title') }}</h1>
+    <p class="muted" style="margin:0.2rem 0 0 0;">{{ t('risk.subtitle') }}</p>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <span class="badge badge-{{ 'danger' if risk.level == 'high' else ('warning' if risk.level == 'moderate' else 'success') }}" style="font-size:0.95rem; padding:0.35rem 0.85rem;">
+      {{ t('risk.' + risk.level) }} — {{ risk.score }}%
+    </span>
+    <h2 class="card-title" style="margin-top:0.85rem;">{{ t('risk.action_advice') }}</h2>
+    <p>{{ risk.advice }}</p>
+    <h3>{{ t('risk.triggers') }}</h3>
+    {% if risk.triggers %}
+      <ul>{% for tr in risk.triggers %}<li>{{ tr }}</li>{% endfor %}</ul>
+    {% else %}
+      <p class="muted">{{ t('dashboard.no_data') }}</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 class="card-title">{{ t('weather.alerts_title') }}</h2>
+    {% if risk.weather_alerts %}
+      {% for wa in risk.weather_alerts %}
+        <div class="alert alert-{{ 'error' if wa.severity == 'high' else wa.severity }}" style="margin-bottom:0.65rem;">
+          <strong>{{ wa.title }}</strong><br>{{ wa.message }}
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="muted">{{ t('weather.no_alerts') }}</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+

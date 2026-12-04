@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{{ t('nav.shop_products') }}{% endblock %}
+{% block content %}
+<h1 style="margin-top:0;">{{ t('nav.shop_products') }}</h1>
+<div class="card" style="margin-bottom:1rem;">
+  <h2 class="card-title">{{ t('shops.add_product') }}</h2>
+  <p class="muted">{{ t('auth.instant_activation_note') }}</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="grid grid-3">
+      <div class="form-group">
+        <label>{{ t('shops.category') }} *</label>
+        <select name="category" required>
+          <option value="seeds">{{ t('shops.seeds') }} (બિયારણ)</option>
+          <option value="fertilizers">{{ t('shops.fertilizers') }} (ખાતર)</option>
+          <option value="crop_care">{{ t('shops.crop_care') }} (દવાઓ)</option>
+        </select>
+      </div>
+      <div class="form-group"><label>{{ t('shops.product_name') }} *</label><input name="product_name" type="text" required></div>
+      <div class="form-group"><label>{{ t('shops.brand') }}</label><input name="brand" type="text"></div>
+      <div class="form-group"><label>{{ t('shops.pack_size') }} *</label><input name="pack_size" type="text" required></div>
+      <div class="form-group"><label>{{ t('shops.unit') }} *</label><input name="unit" type="text" value="pack" required></div>
+      <div class="form-group"><label>{{ t('shops.price_inr') }} *</label><input name="price" type="number" step="0.5" min="1" required></div>
+      <div class="form-group">
+        <label>{{ t('shops.availability') }}</label>
+        <select name="availability_status">
+          <option value="in_stock">{{ t('shops.in_stock') }}</option>
+          <option value="limited">{{ t('shops.limited') }}</option>
+          <option value="out_of_stock">{{ t('shops.out_of_stock') }}</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group"><label>{{ t('shops.crop_use_notes') }}</label><textarea name="crop_use_notes" rows="2"></textarea></div>
+    <button type="submit" class="btn btn-primary">{{ t('common.submit') }}</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2 class="card-title">{{ t('shops.your_products') }}</h2>
+  {% if products %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{{ t('shops.product_name') }}</th><th>{{ t('shops.category') }}</th><th>{{ t('shops.pack_size') }}</th><th>{{ t('shops.price_inr') }} / {{ t('shops.availability') }}</th><th>{{ t('status.pending_verification') }}</th><th>{{ t('common.delete') }}</th></tr></thead>
+        <tbody>
+          {% for p in products %}
+            <tr>
+              <td><strong>{{ p.product_name }}</strong>{% if p.brand %}<br><span class="muted">{{ p.brand }}</span>{% endif %}</td>
+              <td>{{ t('shops.' + p.category) }}</td>
+              <td>{{ p.pack_size }} ({{ p.unit }})</td>
+              <td>
+                <form method="post" action="{{ url_for('shop.update_stock', product_id=p.id) }}" style="display:flex; gap:0.35rem; align-items:center; flex-wrap:wrap; margin:0;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input name="price" type="number" step="0.5" value="{{ p.price }}" style="width:90px;">
+                  <select name="availability_status" style="width:auto;">
+                    <option value="in_stock" {% if p.availability_status == 'in_stock' %}selected{% endif %}>{{ t('shops.in_stock') }}</option>
+                    <option value="limited" {% if p.availability_status == 'limited' %}selected{% endif %}>{{ t('shops.limited') }}</option>
+                    <option value="out_of_stock" {% if p.availability_status == 'out_of_stock' %}selected{% endif %}>{{ t('shops.out_of_stock') }}</option>
+                  </select>
+                  <button type="submit" class="btn btn-outline btn-sm">{{ t('common.update') }}</button>
+                </form>
+              </td>
+              <td><span class="badge badge-{{ 'success' if p.verification_status == 'approved' else ('danger' if p.verification_status == 'rejected' else 'warning') }}">{{ t('status.' + p.verification_status) }}</span></td>
+              <td>
+                <form method="post" action="{{ url_for('shop.remove_product', product_id=p.id) }}" style="margin:0;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-danger btn-sm">{{ t('common.delete') }}</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="muted">{{ t('dashboard.no_data') }}</p>
+  {% endif %}
+</div>
+{% endblock %}
+

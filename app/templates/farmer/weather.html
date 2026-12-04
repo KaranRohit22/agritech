@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}{{ t('weather.title') }}{% endblock %}
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+{% endblock %}
+{% block content %}
+<h1 style="margin-top:0;">{{ t('weather.title') }}</h1>
+
+<form method="get" id="weather-form" class="card" style="margin-bottom:1rem;">
+  <input type="hidden" name="lat" id="w-lat">
+  <input type="hidden" name="lon" id="w-lon">
+  <div style="display:flex; gap:0.65rem; align-items:end; flex-wrap:wrap;">
+    <div class="form-group" style="margin:0; min-width:220px;">
+      <label>{{ t('weather.select_district') }}</label>
+      <input name="district" type="text" value="{{ selected_district }}">
+    </div>
+    <button type="submit" class="btn btn-primary">{{ t('common.filter') }}</button>
+    <button type="button" id="w-gps-btn" class="btn btn-outline">{{ t('shops.use_gps') }}</button>
+  </div>
+</form>
+
+{% if weather.available %}
+  <div class="grid grid-2" style="margin-bottom:1rem;">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 class="card-title" style="margin:0;">{{ t('dashboard.live_weather') }} — {{ weather.district }}</h2>
+        {% if weather.is_stale %}<span class="badge badge-warning">{{ t('dashboard.stale_badge') }}</span>{% endif %}
+      </div>
+      <p style="font-size:2rem; font-weight:700; margin:0.5rem 0;">{{ weather.temperature_c }}°C</p>
+      <p class="muted" style="margin:0;">
+        {{ weather.condition }}<br>
+        {{ t('weather.humidity') }}: {{ weather.humidity_pct }}% • {{ t('weather.wind') }}: {{ weather.wind_kmh }} km/h • {{ t('weather.rain_prob') }}: {{ weather.precip_probability }}%<br>
+        {{ t('dashboard.source_label') }}: {{ weather.provider }}<br>
+        {{ t('dashboard.observed_label') }}: {{ weather.observed_at or weather.fetched_at_str }}
+      </p>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title">{{ t('weather.alerts_title') }}</h2>
+      {% if alerts %}
+        {% for a in alerts %}
+          <div class="alert alert-{{ 'error' if a.severity == 'high' else a.severity }}" style="margin-bottom:0.55rem;">
+            <strong>{{ a.title }}</strong><br>{{ a.message }}
+          </div>
+        {% endfor %}
+      {% else %}
+        <p class="muted">{{ t('weather.no_alerts') }}</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if weather.hourly_forecast %}
+    <div class="card">
+      <h2 class="card-title">{{ t('weather.forecast_chart') }} ({{ weather.forecast_period }})</h2>
+      <div style="height:250px;"><canvas id="weatherChart"></canvas></div>
+    </div>
+  {% endif %}
+{% else %}
+  <div class="card"><p class="muted">{{ t('dashboard.weather_unavailable') }}</p></div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const gpsBtn = document.getElementById("w-gps-btn");
+  if (gpsBtn && navigator.geolocation) {
+    gpsBtn.addEventListener("click", () => {
+      navigator.geolocation.getCurrentPosition((pos) => {
+        document.getElementById("w-lat").value = pos.coords.latitude.toFixed(4);
+        document.getElementById("w-lon").value = pos.coords.longitude.toFixed(4);
+        document.getElementById("weather-form").submit();
+      });
+    });
+  }
+  const ctx = document.getElementById("weatherChart");
+  if (ctx && typeof Chart !== "undefined") {
+    new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [{% for slot in weather.get('hourly_forecast', []) %}"{{ slot.time }}"{{ "," if not loop.last }}{% endfor %}],
+        datasets: [
+          { label: "°C", data: [{% for slot in weather.get('hourly_forecast', []) %}{{ slot.temp }}{{ "," if not loop.last }}{% endfor %}], borderColor: "#15803d", tension: 0.3 },
+          { label: "Rain %", data: [{% for slot in weather.get('hourly_forecast', []) %}{{ slot.rain_prob }}{{ "," if not loop.last }}{% endfor %}], borderColor: "#0284c7", tension: 0.3 }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false }
+    });
+  }
+});
+</script>
+{% endblock %}
+

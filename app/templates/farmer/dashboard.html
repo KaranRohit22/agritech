@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}{{ t('nav.dashboard') }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ t('dashboard.welcome', name=user.full_name) }}</h1>
+    <p>
+      <i data-lucide="map-pin" class="icon" style="width:15px;height:15px;vertical-align:text-bottom;"></i>
+      {{ user.district or t('app.gujarat_default') }}{% if user.city_village %} • {{ user.city_village }}{% endif %}
+    </p>
+  </div>
+</div>
+
+<div class="grid grid-4" style="margin-bottom:1.1rem;">
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <span class="card-title" style="margin:0;"><i data-lucide="cloud-sun" class="icon" style="color:var(--accent);"></i> {{ t('dashboard.live_weather') }}</span>
+      {% if weather.available and weather.is_stale %}<span class="badge badge-warning">{{ t('dashboard.stale_badge') }}</span>{% endif %}
+    </div>
+    {% if weather.available %}
+      <div class="stat-value">{{ weather.temperature_c }}°C</div>
+      <p class="muted" style="margin:0; font-size:0.84rem;">
+        {{ t('weather.humidity') }}: {{ weather.humidity_pct }}% • {{ t('weather.rain_prob') }}: {{ weather.precip_probability }}%<br>
+        {{ weather.provider }}<br>
+        <a href="{{ url_for('farmer.weather_view') }}">{{ t('nav.weather') }}</a>
+      </p>
+    {% else %}
+      <p class="muted" style="margin-top:0.6rem;">{{ t('dashboard.weather_unavailable') }}</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <span class="card-title"><i data-lucide="sprout" class="icon" style="color:var(--accent);"></i> {{ t('dashboard.farm_summary') }}</span>
+    <div class="stat-value" data-countup="{{ active_crops|length }}">{{ active_crops|length }}</div>
+    <p class="muted" style="margin:0; font-size:0.86rem;">
+      {% for c in active_crops[:2] %}{{ c.crop_name }} ({{ c.growth_stage }})<br>{% endfor %}
+      <a href="{{ url_for('farmer.crops') }}">{{ t('nav.crops') }}</a>
+    </p>
+  </div>
+
+  <div class="card">
+    <span class="card-title"><i data-lucide="shield-alert" class="icon" style="color:var(--accent);"></i> {{ t('nav.risk_warnings') }}</span>
+    <div style="margin:0.55rem 0;">
+      <span class="badge badge-{{ 'danger' if risk.level == 'high' else ('warning' if risk.level == 'moderate' else 'success') }}" style="font-size:0.86rem; padding:0.3rem 0.75rem;">
+        {{ t('risk.' + risk.level) }} ({{ risk.score }}%)
+      </span>
+    </div>
+    <p class="muted" style="margin:0; font-size:0.86rem;">
+      <a href="{{ url_for('farmer.risk_warnings') }}">{{ t('common.view_all') }}</a>
+    </p>
+  </div>
+
+  <div class="card">
+    <span class="card-title"><i data-lucide="bell" class="icon" style="color:var(--accent);"></i> {{ t('dashboard.unread_notifications') }}</span>
+    <div class="stat-value" data-countup="{{ unread_notifs }}">{{ unread_notifs }}</div>
+    <a class="btn btn-outline btn-sm" href="{{ url_for('notifications.index') }}">{{ t('nav.notifications') }}</a>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:1.1rem;">
+  <h2 class="card-title"><i data-lucide="zap" class="icon" style="color:var(--accent);"></i> {{ t('dashboard.quick_actions') }}</h2>
+  <div style="display:flex; gap:0.55rem; flex-wrap:wrap;">
+    <a class="btn btn-primary btn-sm" href="{{ url_for('farmer.disease_detect') }}"><i data-lucide="scan-search" class="icon"></i> {{ t('nav.disease_detect') }}</a>
+    <a class="btn btn-outline btn-sm" href="{{ url_for('farmer.treatment_planner') }}"><i data-lucide="clipboard-check" class="icon"></i> {{ t('nav.treatment_planner') }}</a>
+    <a class="btn btn-outline btn-sm" href="{{ url_for('farmer.crop_recommend') }}"><i data-lucide="wheat" class="icon"></i> {{ t('nav.crop_recommend') }}</a>
+    <a class="btn btn-outline btn-sm" href="{{ url_for('farmer.copilot') }}"><i data-lucide="bot" class="icon"></i> {{ t('nav.copilot') }}</a>
+    <a class="btn btn-outline btn-sm" href="{{ url_for('farmer.knowledge_assistant') }}"><i data-lucide="book-open-text" class="icon"></i> {{ t('nav.knowledge_assistant') }}</a>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem;">
+      <h2 class="card-title" style="margin:0;"><i data-lucide="history" class="icon" style="color:var(--accent);"></i> {{ t('dashboard.recent_scans') }}</h2>
+      <a href="{{ url_for('farmer.history') }}">{{ t('common.view_all') }}</a>
+    </div>
+    {% if recent_scans %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>{{ t('disease.result_title') }}</th><th>{{ t('disease.confidence') }}</th><th>{{ t('dashboard.updated_label') }}</th></tr></thead>
+          <tbody>
+            {% for s in recent_scans %}
+              <tr>
+                <td>
+                  <a href="{{ url_for('farmer.analysis_report', analysis_id=s.id) }}">{{ s.predicted_class or s.status }}</a>
+                </td>
+                <td>{{ ((s.confidence or 0) * 100)|round(1) }}%</td>
+                <td class="muted">{{ s.created_at.strftime('%Y-%m-%d') }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state"><p class="muted">{{ t('dashboard.no_data') }}</p></div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem;">
+      <h2 class="card-title" style="margin:0;"><i data-lucide="trending-up" class="icon" style="color:var(--accent);"></i> {{ t('dashboard.market_highlights') }}</h2>
+      <a href="{{ url_for('public.market') }}">{{ t('common.view_all') }}</a>
+    </div>
+    {% if mandi_highlights %}
+      {% for m in mandi_highlights %}
+        <div style="padding:0.55rem 0; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between;">
+          <span><strong>{{ m.commodity }}</strong> <span class="muted">({{ m.market_name }})</span></span>
+          <span><strong>{{ m.modal_price }} {{ m.unit }}</strong></span>
+        </div>
+      {% endfor %}
+    {% elif recent_offers %}
+      {% for o in recent_offers %}
+        <div style="padding:0.55rem 0; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between;">
+          <span><strong>{{ o.crop_name }}</strong> <span class="muted">({{ o.district }})</span></span>
+          <span><strong>{{ o.price_per_unit }} {{ o.price_unit }}</strong></span>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state"><p class="muted">{{ t('dashboard.no_data') }}</p></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

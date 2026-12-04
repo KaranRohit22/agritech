@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% block title %}{{ t('market.title') }}{% endblock %}
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ t('market.title') }}</h1>
+    <p>{{ t('market.compare_title') }}</p>
+  </div>
+</div>
+
+<form method="get" class="card" style="margin-bottom:1.1rem;">
+  <div class="grid grid-4" style="align-items:end;">
+    <div class="form-group" style="margin:0;">
+      <label for="q">{{ t('common.search') }}</label>
+      <input id="q" name="q" type="text" value="{{ q_text }}" placeholder="Wheat / Anand / Traders">
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label for="district">{{ t('auth.district') }}</label>
+      <input id="district" name="district" type="text" value="{{ district }}">
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label for="commodity">{{ t('market.commodity') }}</label>
+      <input id="commodity" name="commodity" type="text" value="{{ commodity }}">
+    </div>
+    <div style="display:flex; gap:0.5rem;">
+      <button type="submit" class="btn btn-primary"><i data-lucide="search" class="icon"></i> {{ t('common.filter') }}</button>
+      <a href="{{ url_for('public.market') }}" class="btn btn-outline">{{ t('common.reset') }}</a>
+    </div>
+  </div>
+</form>
+
+{% if mandi_prices or price_history %}
+<div class="grid grid-2" style="margin-bottom:1.1rem;">
+  {% if mandi_prices %}
+    <div class="card">
+      <h2 class="card-title"><i data-lucide="bar-chart-3" class="icon" style="color:var(--accent);"></i> {{ t('market.mandi_tab') }} (₹/quintal)</h2>
+      <div style="height:230px;"><canvas id="mandiChart"></canvas></div>
+    </div>
+  {% endif %}
+  {% if price_history %}
+    <div class="card">
+      <h2 class="card-title"><i data-lucide="trending-up" class="icon" style="color:var(--accent);"></i> {{ t('market.history_title') }}</h2>
+      <div style="height:230px;"><canvas id="historyChart"></canvas></div>
+    </div>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="grid grid-2">
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
+      <h2 class="card-title" style="margin:0;"><i data-lucide="landmark" class="icon" style="color:var(--accent);"></i> {{ t('market.mandi_tab') }}</h2>
+      <span class="badge badge-info">{{ t('dashboard.source_label') }}</span>
+    </div>
+    {% if mandi_prices %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>{{ t('market.commodity') }}</th>
+              <th>{{ t('market.market_name') }}</th>
+              <th>{{ t('market.min_price') }} / {{ t('market.max_price') }}</th>
+              <th>{{ t('market.modal_price') }}</th>
+              <th>{{ t('dashboard.source_label') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in mandi_prices %}
+              <tr>
+                <td><strong>{{ m.commodity }}</strong>{% if m.variety %}<br><span class="muted">{{ m.variety }}</span>{% endif %}</td>
+                <td>{{ m.market_name }}<br><span class="muted">{{ m.district }}</span></td>
+                <td>{{ m.min_price or '-' }} – {{ m.max_price or '-' }}</td>
+                <td><strong>{{ m.modal_price }} {{ m.unit }}</strong></td>
+                <td>
+                  {{ m.source }}<br>
+                  <span class="muted">{{ m.price_date }} ({{ m.update_frequency }})</span>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state"><p class="muted">{{ t('dashboard.no_data') }}</p></div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
+      <h2 class="card-title" style="margin:0;"><i data-lucide="handshake" class="icon" style="color:var(--accent);"></i> {{ t('market.buyer_tab') }}</h2>
+      <span class="badge badge-success">{{ t('status.approved') }}</span>
+    </div>
+    {% if buyer_offers %}
+      <div class="grid" style="gap:0.75rem;">
+        {% for offer, buyer_user, buyer_profile in buyer_offers %}
+          <div style="border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:0.95rem;">
+            <div style="display:flex; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">
+              <strong>{{ offer.crop_name }}{% if offer.variety %} ({{ offer.variety }}){% endif %}</strong>
+              <span class="badge badge-success">{{ offer.price_per_unit }} {{ offer.price_unit }}</span>
+            </div>
+            <p class="muted" style="margin:0.35rem 0;">
+              {{ buyer_profile.business_name }} • {{ offer.district }}{% if offer.city_village %}, {{ offer.city_village }}{% endif %}<br>
+              {{ t('market.quantity') }}: {{ offer.quantity }} {{ offer.quantity_unit }} • {{ t('market.valid_until') }}: {{ offer.valid_until.strftime('%Y-%m-%d') }}<br>
+              {{ t('dashboard.updated_label') }}: {{ offer.updated_at.strftime('%Y-%m-%d %H:%M UTC') }}
+            </p>
+            {% if offer.notes %}<p style="margin:0.35rem 0; font-size:0.9rem;">{{ offer.notes }}</p>{% endif %}
+
+            {% if current_user and current_user.role == 'farmer' %}
+              <form method="post" action="{{ url_for('public.send_enquiry') }}" style="margin-top:0.55rem; display:flex; gap:0.4rem; flex-wrap:wrap;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="target_user_id" value="{{ buyer_user.id }}">
+                <input type="hidden" name="target_role" value="buyer">
+                <input type="hidden" name="offer_id" value="{{ offer.id }}">
+                <input name="message" type="text" required style="flex:1; min-width:180px;">
+                <button type="submit" class="btn btn-primary btn-sm">{{ t('market.send_enquiry') }}</button>
+              </form>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+      {% if total_pages > 1 %}
+        <div class="pagination">
+          {% if page > 1 %}
+            <a class="btn btn-outline btn-sm" href="{{ url_for('public.market', district=district, commodity=commodity, q=q_text, page=page-1) }}">{{ t('common.prev') }}</a>
+          {% endif %}
+          <span class="muted">{{ t('common.page_info', page=page, pages=total_pages) }}</span>
+          {% if page < total_pages %}
+            <a class="btn btn-outline btn-sm" href="{{ url_for('public.market', district=district, commodity=commodity, q=q_text, page=page+1) }}">{{ t('common.next') }}</a>
+          {% endif %}
+        </div>
+      {% endif %}
+    {% else %}
+      <div class="empty-state"><p class="muted">{{ t('market.no_offers') }}</p></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  if (typeof Chart === "undefined") return;
+  const mandiCtx = document.getElementById("mandiChart");
+  if (mandiCtx) {
+    new Chart(mandiCtx, {
+      type: "bar",
+      data: {
+        labels: [{% for m in mandi_prices[:8] %}"{{ m.commodity }} ({{ m.district }})"{{ "," if not loop.last }}{% endfor %}],
+        datasets: [{ label: "₹/quintal", data: [{% for m in mandi_prices[:8] %}{{ m.modal_price }}{{ "," if not loop.last }}{% endfor %}], backgroundColor: "#15803d", borderRadius: 6 }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+    });
+  }
+  const histCtx = document.getElementById("historyChart");
+  if (histCtx) {
+    new Chart(histCtx, {
+      type: "line",
+      data: {
+        labels: [{% for h in price_history[:20] %}"{{ h.price_date }} {{ h.commodity }}"{{ "," if not loop.last }}{% endfor %}],
+        datasets: [{ label: "Modal Price (₹/quintal)", data: [{% for h in price_history[:20] %}{{ h.modal_price }}{{ "," if not loop.last }}{% endfor %}], borderColor: "#10b981", tension: 0.25 }]
+      },
+      options: { responsive: true, maintainAspectRatio: false }
+    });
+  }
+});
+</script>
+{% endblock %}

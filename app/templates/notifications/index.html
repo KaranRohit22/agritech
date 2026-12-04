@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}{{ t('notifications.title') }}{% endblock %}
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.6rem; margin-bottom:1rem;">
+  <h1 style="margin:0;">{{ t('notifications.title') }}</h1>
+  <form method="post" action="{{ url_for('notifications.mark_all_read') }}" style="margin:0;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-outline btn-sm">{{ t('notifications.mark_all_read') }}</button>
+  </form>
+</div>
+
+<div style="display:flex; gap:0.45rem; flex-wrap:wrap; margin-bottom:1rem;">
+  <a class="btn btn-sm {{ 'btn-primary' if not category else 'btn-outline' }}" href="{{ url_for('notifications.index') }}">{{ t('notifications.all_types') }}</a>
+  {% for cat in categories %}
+    <a class="btn btn-sm {{ 'btn-primary' if category == cat else 'btn-outline' }}" href="{{ url_for('notifications.index', category=cat) }}">{{ t('notifications.' + cat) }}</a>
+  {% endfor %}
+</div>
+
+<div class="card">
+  {% if pagination.items %}
+    {% for n in pagination.items %}
+      <div style="padding:0.75rem 0; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:start; gap:0.75rem; flex-wrap:wrap; opacity:{{ '0.68' if n.is_read else '1' }};">
+        <div>
+          <span class="badge badge-{{ 'danger' if n.severity == 'high' else ('warning' if n.severity == 'warning' else 'info') }}">{{ t('notifications.' + n.category) }}</span>
+          <p style="margin:0.3rem 0 0.15rem 0; font-weight:700;">{{ n.title }}</p>
+          <p class="muted" style="margin:0;">{{ n.message }}</p>
+          <small class="muted">{{ n.source_label or 'AgriTech' }} • {{ n.created_at.strftime('%Y-%m-%d %H:%M UTC') }}</small>
+          {% if n.link_url %}
+            • <a href="{{ n.link_url }}">{{ t('common.view_all') }}</a>
+          {% endif %}
+        </div>
+        {% if not n.is_read %}
+          <form method="post" action="{{ url_for('notifications.mark_read', notif_id=n.id) }}" style="margin:0;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-outline btn-sm">{{ t('notifications.mark_read') }}</button>
+          </form>
+        {% endif %}
+      </div>
+    {% endfor %}
+
+    {% if pagination.pages > 1 %}
+      <div class="pagination">
+        {% if pagination.has_prev %}
+          <a class="btn btn-outline btn-sm" href="{{ url_for('notifications.index', category=category, page=pagination.prev_num) }}">{{ t('common.prev') }}</a>
+        {% endif %}
+        <span class="muted">{{ t('common.page_info', page=pagination.page, pages=pagination.pages) }}</span>
+        {% if pagination.has_next %}
+          <a class="btn btn-outline btn-sm" href="{{ url_for('notifications.index', category=category, page=pagination.next_num) }}">{{ t('common.next') }}</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  {% else %}
+    <p class="muted">{{ t('notifications.empty') }}</p>
+  {% endif %}
+</div>
+{% endblock %}
+

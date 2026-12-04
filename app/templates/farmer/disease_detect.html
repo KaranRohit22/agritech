@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}{{ t('disease.title') }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ t('disease.title') }}</h1>
+    <p>{{ t('disease.upload_prompt') }}</p>
+  </div>
+</div>
+
+<div class="alert alert-warning" style="margin-bottom:1rem;">
+  <i data-lucide="alert-triangle" class="icon"></i>
+  <span>{{ t('app.ai_disclaimer') }}</span>
+</div>
+
+<div class="card" style="margin-bottom:1rem;">
+  <form method="post" enctype="multipart/form-data" id="disease-upload-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-group" style="padding:1.25rem; border:2px dashed var(--border-strong); border-radius:var(--radius-md); background:var(--bg-surface-alt);">
+      <label for="plant_image" style="display:flex; align-items:center; gap:0.5rem;">
+        <i data-lucide="upload-cloud" class="icon" style="color:var(--accent);"></i>
+        <span>{{ t('disease.upload_prompt') }}</span>
+      </label>
+      <input id="plant_image" name="plant_image" type="file" accept=".jpg,.jpeg,.png,.webp" required style="margin-top:0.35rem;">
+    </div>
+    <div style="display:flex; gap:1rem; align-items:center; flex-wrap:wrap;">
+      <button type="submit" class="btn btn-primary" id="analyze-submit-btn">
+        <i data-lucide="scan-search" class="icon"></i>
+        <span>{{ t('disease.analyze_btn') }}</span>
+      </button>
+    </div>
+    <div id="inference-loading" style="display:none; margin-top:1rem;">
+      <p class="muted" style="margin:0 0 0.4rem;">{{ t('common.loading') }}</p>
+      <div class="skeleton" style="width:75%; margin-bottom:0.35rem;"></div>
+      <div class="skeleton" style="width:50%;"></div>
+    </div>
+  </form>
+</div>
+
+{% if result %}
+<div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+    <h2 class="card-title" style="margin:0;"><i data-lucide="check-circle-2" class="icon" style="color:var(--accent);"></i> {{ t('disease.result_title') }}</h2>
+    <div style="display:flex; gap:0.4rem;">
+      {% if validation and validation.quality_status == 'ok' %}
+        <span class="badge badge-success">{{ t('disease.quality_ok') }}</span>
+      {% elif validation %}
+        <span class="badge badge-warning">{{ t('disease.quality_warning') }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if validation and validation.quality_notes %}
+    <div class="alert alert-warning" style="margin-top:0.75rem;">
+      <div>{% for note in validation.quality_notes %}{{ note }}{% if not loop.last %}<br>{% endif %}{% endfor %}</div>
+    </div>
+  {% endif %}
+
+  {% if result.status == 'uncertain' %}
+    <div class="alert alert-info" style="margin-top:0.75rem;">
+      <div>
+        <strong>{{ t('disease.uncertain_title') }}</strong><br>
+        {{ t('disease.uncertain_help') }}
+      </div>
+    </div>
+  {% else %}
+    <p style="font-size:1.35rem; font-weight:800; margin:0.75rem 0 0.25rem 0;">{{ result.display_label }}</p>
+    <p class="muted">{{ t('disease.confidence') }}: <strong>{{ (result.confidence * 100)|round(1) }}%</strong> • {{ result.inference_mode }}</p>
+  {% endif %}
+
+  {% if result.top_predictions %}
+    <h3 style="font-size:0.95rem; margin-bottom:0.35rem;">{{ t('disease.top_predictions') }}</h3>
+    <ul>
+      {% for cand in result.top_predictions %}
+        <li>{{ cand.label }} — {{ (cand.confidence * 100)|round(1) }}%</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
+  {% if guidance %}
+    <hr style="border:none; border-top:1px solid var(--border-color); margin:1rem 0;">
+    {% if guidance.has_fallback %}<p class="muted" style="font-size:0.84rem;">{{ t('app.fallback_note') }}</p>{% endif %}
+    <h3>{{ guidance.disease_name }}</h3>
+    <p>{{ guidance.summary }}</p>
+    <div class="grid grid-2">
+      <div>
+        <h4>{{ t('disease.symptoms') }}</h4>
+        <p class="muted">{{ guidance.symptoms }}</p>
+        <h4>{{ t('disease.immediate_steps') }}</h4>
+        <p class="muted">{{ guidance.immediate_steps }}</p>
+      </div>
+      <div>
+        <h4>{{ t('disease.treatment') }}</h4>
+        <p class="muted">{{ guidance.verified_treatment }}</p>
+        <h4>{{ t('disease.prevention') }}</h4>
+        <p class="muted">{{ guidance.prevention }}</p>
+      </div>
+    </div>
+    <div class="alert alert-warning" style="margin-top:0.75rem;">
+      <div>
+        <strong>{{ t('disease.warnings') }}:</strong> {{ guidance.safety_warnings }}<br>
+        <small>{{ t('disease.consult_expert') }} • {{ t('dashboard.source_label') }}: {{ guidance.source_reference }}</small>
+      </div>
+    </div>
+  {% endif %}
+
+  {% if analysis %}
+    <div style="margin-top:1rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+      <a class="btn btn-outline btn-sm" href="{{ url_for('farmer.analysis_report', analysis_id=analysis.id) }}"><i data-lucide="printer" class="icon"></i> {{ t('disease.print_report') }}</a>
+      {% if guidance and guidance.class_key != 'healthy_leaf' %}
+        <form method="post" action="{{ url_for('farmer.create_treatment_plan', analysis_id=analysis.id) }}" style="margin:0;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="clipboard-check" class="icon"></i> {{ t('disease.create_plan') }}</button>
+        </form>
+      {% endif %}
+    </div>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const form = document.getElementById("disease-upload-form");
+  const loader = document.getElementById("inference-loading");
+  if (form && loader) {
+    form.addEventListener("submit", () => {
+      loader.style.display = "block";
+    });
+  }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ t('nav.enquiries') }}{% endblock %}
+{% block content %}
+<h1 style="margin-top:0;">{{ t('nav.enquiries') }}</h1>
+<div class="card">
+  {% if enquiries %}
+    {% for e in enquiries %}
+      <div style="padding:0.85rem 0; border-bottom:1px solid var(--border-color);">
+        <div style="display:flex; justify-content:space-between; gap:0.5rem;">
+          <strong>{{ e.sender.full_name }} ({{ e.sender.district }})</strong>
+          <span class="badge badge-info">{{ t('status.' + e.status) }}</span>
+        </div>
+        {% for msg in e.messages %}
+          <p style="margin:0.25rem 0;"><strong>{{ msg.author.full_name }}:</strong> {{ msg.body }}</p>
+        {% else %}
+          <p style="margin:0.35rem 0;">{{ e.message }}</p>
+        {% endfor %}
+        {% if e.status != 'closed' %}
+          <form method="post" style="display:flex; gap:0.45rem; margin-top:0.5rem; flex-wrap:wrap;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="enquiry_id" value="{{ e.id }}">
+            <input name="reply_message" type="text" style="flex:1; min-width:200px;">
+            <button type="submit" name="status" value="responded" class="btn btn-primary btn-sm">{{ t('common.reply') }}</button>
+            <button type="submit" name="status" value="closed" class="btn btn-outline btn-sm">{{ t('status.closed') }}</button>
+          </form>
+        {% endif %}
+      </div>
+    {% endfor %}
+  {% else %}
+    <p class="muted">{{ t('dashboard.no_data') }}</p>
+  {% endif %}
+</div>
+{% endblock %}
+

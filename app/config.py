@@ -1,0 +1,94 @@
+"""Application configuration classes driven by environment variables."""
+
+from __future__ import annotations
+
+import os
+from datetime import timedelta
+from pathlib import Path
+
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+class Config:
+    """Base configuration shared across all environments."""
+
+    APP_NAME = "AgriTech"
+    SECRET_KEY = os.getenv("SECRET_KEY", "dev-insecure-change-in-production")
+
+    SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL") or (
+        f"sqlite:///{(BASE_DIR / 'instance' / 'agritech.db').as_posix()}"
+    )
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
+
+    # Upload & AI inference limits
+    MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "8"))
+    MAX_CONTENT_LENGTH = MAX_UPLOAD_MB * 1024 * 1024
+    UPLOAD_FOLDER = str(BASE_DIR / "uploads")
+    ALLOWED_IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
+
+    YOLO_MODEL_PATH = os.getenv("YOLO_MODEL_PATH", "")
+    YOLO_CLASS_MAP_PATH = os.getenv("YOLO_CLASS_MAP_PATH", "")
+    YOLO_CONFIDENCE_THRESHOLD = float(os.getenv("YOLO_CONFIDENCE_THRESHOLD", "0.55"))
+    YOLO_UNCERTAIN_THRESHOLD = float(os.getenv("YOLO_UNCERTAIN_THRESHOLD", "0.35"))
+
+    # External adapters
+    WEATHER_PROVIDER = os.getenv("WEATHER_PROVIDER", "open_meteo")
+    WEATHER_CACHE_TTL_MINUTES = int(os.getenv("WEATHER_CACHE_TTL_MINUTES", "30"))
+    OPENWEATHER_API_KEY = os.getenv("OPENWEATHER_API_KEY", "")
+
+    MANDI_PROVIDER = os.getenv("MANDI_PROVIDER", "agmarknet")
+    MANDI_API_KEY = os.getenv("MANDI_API_KEY", "")
+    MANDI_CACHE_TTL_MINUTES = int(os.getenv("MANDI_CACHE_TTL_MINUTES", "360"))
+
+    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+
+    # Session & cookie hardening
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "false").lower() == "true"
+    PERMANENT_SESSION_LIFETIME = timedelta(hours=12)
+
+    # CSRF & Rate limiting
+    WTF_CSRF_ENABLED = True
+    WTF_CSRF_TIME_LIMIT = 3600
+    RATELIMIT_STORAGE_URI = os.getenv("RATELIMIT_STORAGE_URI", "memory://")
+
+    # Localization & Themes
+    SUPPORTED_LANGUAGES = ("en", "hi", "gu")
+    DEFAULT_LANGUAGE = "en"
+    SUPPORTED_THEMES = ("light", "dark")
+    DEFAULT_THEME = "light"
+    DEFAULT_PAGE_SIZE = 10
+
+
+class DevelopmentConfig(Config):
+    """Local development defaults."""
+
+    DEBUG = True
+
+
+class TestingConfig(Config):
+    """Isolated automated test configuration."""
+
+    TESTING = True
+    WTF_CSRF_ENABLED = False
+    RATELIMIT_ENABLED = False
+    SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SQLALCHEMY_ENGINE_OPTIONS = {}
+
+
+class ProductionConfig(Config):
+    """Production defaults enforcing strict session cookie security."""
+
+    DEBUG = False
+    SESSION_COOKIE_SECURE = True
+
+
+CONFIG_BY_NAME = {
+    "development": DevelopmentConfig,
+    "testing": TestingConfig,
+    "production": ProductionConfig,
+}
+

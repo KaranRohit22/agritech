@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ t('roles.shop_owner') }} {{ t('nav.dashboard') }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ t('dashboard.welcome', name=user.full_name) }}</h1>
+    <p>
+      {{ user.shop_profile.shop_name if user.shop_profile else '' }} •
+      <span class="badge badge-{{ 'success' if user.shop_profile and user.shop_profile.verification_status == 'approved' else 'warning' }}">
+        {{ t('status.' + (user.shop_profile.verification_status if user.shop_profile else 'pending_verification')) }}
+      </span>
+    </p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('shop.products') }}"><i data-lucide="package-plus" class="icon"></i> {{ t('nav.shop_products') }}</a>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2 class="card-title"><i data-lucide="package" class="icon" style="color:var(--accent);"></i> {{ t('nav.shop_products') }}</h2>
+    {% if products %}
+      {% for p in products[:5] %}
+        <div style="padding:0.55rem 0; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; gap:0.5rem;">
+          <span><strong>{{ p.product_name }}</strong> — ₹{{ p.price }} ({{ p.pack_size }})</span>
+          <span class="badge badge-{{ 'success' if p.verification_status == 'approved' else 'warning' }}">{{ t('status.' + p.verification_status) }}</span>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state"><p class="muted">{{ t('dashboard.no_data') }}</p></div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 class="card-title"><i data-lucide="message-square" class="icon" style="color:var(--accent);"></i> {{ t('nav.enquiries') }}</h2>
+    {% if enquiries %}
+      {% for e in enquiries[:5] %}
+        <div style="padding:0.55rem 0; border-bottom:1px solid var(--border-color);">
+          <strong>{{ e.sender.full_name }}</strong>: {{ e.message }}<br>
+          <span class="badge badge-info">{{ t('status.' + e.status) }}</span>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state"><p class="muted">{{ t('dashboard.no_data') }}</p></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

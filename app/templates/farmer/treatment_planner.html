@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ t('planner.title') }}{% endblock %}
+{% block content %}
+<h1 style="margin-top:0;">{{ t('planner.title') }}</h1>
+<p class="muted">{{ t('planner.subtitle') }}</p>
+
+{% if plans %}
+  <div class="grid" style="gap:1rem;">
+    {% for plan, steps in plans %}
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+          <h2 class="card-title" style="margin:0;">{{ plan.title }}</h2>
+          <div style="display:flex; gap:0.4rem;">
+            <span class="badge badge-{{ 'success' if plan.status == 'completed' else 'info' }}">{{ t('status.' + plan.status) }}</span>
+          </div>
+        </div>
+        <p class="muted" style="margin:0.25rem 0 0.75rem 0;">{{ t('dashboard.source_label') }}: {{ plan.source_reference }}</p>
+
+        {% for step in steps %}
+          <div style="padding:0.55rem 0; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; gap:0.75rem;">
+            <div>
+              <span class="badge badge-{{ 'success' if step.done else 'warning' }}">{{ step.day }} — {{ t('planner.step_done') if step.done else t('planner.step_pending') }}</span>
+              <span style="margin-left:0.45rem; {{ 'text-decoration:line-through; opacity:0.7;' if step.done else '' }}">{{ step.task }}</span>
+            </div>
+            <form method="post" action="{{ url_for('farmer.toggle_plan_step', plan_id=plan.id, step_idx=loop.index0) }}" style="margin:0;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-outline btn-sm">{{ t('planner.toggle_step') }}</button>
+            </form>
+          </div>
+        {% endfor %}
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card"><p class="muted">{{ t('planner.no_plans') }}</p></div>
+{% endif %}
+{% endblock %}
+

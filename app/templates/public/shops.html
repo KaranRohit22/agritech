@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}{{ t('shops.title') }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ t('shops.title') }}</h1>
+    <p>{{ t('shops.location_privacy') }}</p>
+  </div>
+</div>
+
+<div class="alert alert-info" style="margin-bottom:1.1rem;">
+  <i data-lucide="info" class="icon"></i>
+  <span>{{ t('app.stock_disclaimer') }}</span>
+</div>
+
+<form method="get" id="shop-filter-form" class="card" style="margin-bottom:1.1rem;">
+  <input type="hidden" name="lat" id="gps-lat" value="{{ request.args.get('lat', '') }}">
+  <input type="hidden" name="lon" id="gps-lon" value="{{ request.args.get('lon', '') }}">
+  <div class="grid grid-4" style="align-items:end;">
+    <div class="form-group" style="margin:0;">
+      <label for="q">{{ t('common.search') }}</label>
+      <input id="q" name="q" type="text" value="{{ q_text }}">
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label for="district">{{ t('shops.manual_district') }}</label>
+      <input id="district" name="district" type="text" value="{{ district }}">
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label for="category">{{ t('shops.category') }}</label>
+      <select id="category" name="category">
+        <option value="">{{ t('shops.all_categories') }}</option>
+        <option value="seeds" {% if category == 'seeds' %}selected{% endif %}>{{ t('shops.seeds') }} (બિયારણ)</option>
+        <option value="fertilizers" {% if category == 'fertilizers' %}selected{% endif %}>{{ t('shops.fertilizers') }} (ખાતર)</option>
+        <option value="crop_care" {% if category == 'crop_care' %}selected{% endif %}>{{ t('shops.crop_care') }} (દવાઓ)</option>
+      </select>
+    </div>
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+      <button type="submit" class="btn btn-primary"><i data-lucide="search" class="icon"></i> {{ t('common.filter') }}</button>
+      <button type="button" id="use-gps-btn" class="btn btn-outline"><i data-lucide="navigation" class="icon"></i> {{ t('shops.use_gps') }}</button>
+      <a href="{{ url_for('public.shops') }}" class="btn btn-outline">{{ t('common.reset') }}</a>
+    </div>
+  </div>
+</form>
+
+{% if listings %}
+  <div class="grid grid-3">
+    {% for product, owner, profile, dist_km in listings %}
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:start; gap:0.5rem;">
+          <span class="badge badge-info">{{ t('shops.' + product.category) }}</span>
+          {% if product.availability_status == 'in_stock' %}
+            <span class="badge badge-success">{{ t('shops.in_stock') }}</span>
+          {% elif product.availability_status == 'limited' %}
+            <span class="badge badge-warning">{{ t('shops.limited') }}</span>
+          {% else %}
+            <span class="badge badge-danger">{{ t('shops.out_of_stock') }}</span>
+          {% endif %}
+        </div>
+        <h2 class="card-title" style="margin-top:0.65rem;">{{ product.product_name }}</h2>
+        <p class="muted" style="margin:0.25rem 0;">
+          {% if product.brand %}{{ product.brand }} • {% endif %}{{ product.pack_size }} ({{ product.unit }})<br>
+          <strong style="font-size:1.05rem; color:var(--text-primary);">₹{{ product.price }}</strong><br>
+          <strong>{{ profile.shop_name }}</strong><br>
+          {{ profile.district }}{% if profile.city_village %}, {{ profile.city_village }}{% endif %}
+          {% if dist_km is not none %} • <strong>{{ dist_km }} km</strong>{% endif %}<br>
+          {{ t('dashboard.updated_label') }}: {{ product.last_updated_at.strftime('%Y-%m-%d %H:%M UTC') }}
+        </p>
+        {% if product.crop_use_notes %}
+          <p style="font-size:0.88rem; margin:0.4rem 0;">{{ product.crop_use_notes }}</p>
+        {% endif %}
+
+        {% if current_user and current_user.role == 'farmer' %}
+          <form method="post" action="{{ url_for('public.send_enquiry') }}" style="margin-top:0.75rem; display:flex; gap:0.4rem;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="target_user_id" value="{{ owner.id }}">
+            <input type="hidden" name="target_role" value="shop_owner">
+            <input type="hidden" name="product_id" value="{{ product.id }}">
+            <input name="message" type="text" required>
+            <button type="submit" class="btn btn-primary btn-sm">{{ t('market.send_enquiry') }}</button>
+          </form>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+  {% if total_pages > 1 %}
+    <div class="pagination">
+      {% if page > 1 %}
+        <a class="btn btn-outline btn-sm" href="{{ url_for('public.shops', district=district, category=category, q=q_text, page=page-1) }}">{{ t('common.prev') }}</a>
+      {% endif %}
+      <span class="muted">{{ t('common.page_info', page=page, pages=total_pages) }}</span>
+      {% if page < total_pages %}
+        <a class="btn btn-outline btn-sm" href="{{ url_for('public.shops', district=district, category=category, q=q_text, page=page+1) }}">{{ t('common.next') }}</a>
+      {% endif %}
+    </div>
+  {% endif %}
+{% else %}
+  <div class="card empty-state"><p class="muted">{{ t('dashboard.no_data') }}</p></div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const gpsBtn = document.getElementById("use-gps-btn");
+  if (!gpsBtn || !navigator.geolocation) return;
+  gpsBtn.addEventListener("click", () => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        document.getElementById("gps-lat").value = pos.coords.latitude.toFixed(5);
+        document.getElementById("gps-lon").value = pos.coords.longitude.toFixed(5);
+        document.getElementById("shop-filter-form").submit();
+      },
+      () => alert("Location access denied. Please filter by District manually.")
+    );
+  });
+});
+</script>
+{% endblock %}

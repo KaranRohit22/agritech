@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ t('nav.buyer_offers') }}{% endblock %}
+{% block content %}
+<h1 style="margin-top:0;">{{ t('nav.buyer_offers') }}</h1>
+<div class="card" style="margin-bottom:1rem;">
+  <h2 class="card-title">{{ t('market.publish_offer') }}</h2>
+  <p class="muted">{{ t('auth.instant_activation_note') }}</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="grid grid-3">
+      <div class="form-group"><label>{{ t('market.commodity') }} *</label><input name="crop_name" type="text" required></div>
+      <div class="form-group"><label>{{ t('market.variety') }}</label><input name="variety" type="text"></div>
+      <div class="form-group"><label>{{ t('market.quantity') }} *</label><input name="quantity" type="number" step="0.1" min="0.1" required></div>
+      <div class="form-group">
+        <label>{{ t('shops.unit') }}</label>
+        <select name="quantity_unit"><option value="quintal">Quintal</option><option value="ton">Metric Ton</option><option value="kg">Kg</option></select>
+      </div>
+      <div class="form-group"><label>{{ t('market.offer_price') }} *</label><input name="price_per_unit" type="number" step="0.1" min="1" required></div>
+      <div class="form-group"><label>{{ t('shops.unit') }}</label><input name="price_unit" type="text" value="₹/quintal"></div>
+      <div class="form-group"><label>{{ t('auth.district') }} *</label><input name="district" type="text" value="{{ user.district or '' }}" required></div>
+      <div class="form-group"><label>{{ t('auth.city_village') }}</label><input name="city_village" type="text" value="{{ user.city_village or '' }}"></div>
+      <div class="form-group"><label>{{ t('market.valid_days') }}</label><input name="valid_days" type="number" value="10" min="1" max="90"></div>
+    </div>
+    <div class="form-group"><label>{{ t('market.quality_notes') }}</label><textarea name="notes" rows="2"></textarea></div>
+    <button type="submit" class="btn btn-primary">{{ t('common.submit') }}</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2 class="card-title">{{ t('market.published_offers') }}</h2>
+  {% if offers %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{{ t('market.commodity') }}</th><th>{{ t('market.quantity') }} / {{ t('market.buyer_price') }}</th><th>{{ t('market.valid_until') }}</th><th>{{ t('common.update') }}</th><th>{{ t('common.withdraw') }}</th></tr></thead>
+        <tbody>
+          {% for o in offers %}
+            <tr>
+              <td>
+                <strong>{{ o.crop_name }}</strong>{% if o.variety %} ({{ o.variety }}){% endif %}<br>
+                <span class="badge badge-info">{{ t('status.' + o.status) }}</span>
+                <span class="badge badge-{{ 'success' if o.verification_status == 'approved' else ('danger' if o.verification_status == 'rejected' else 'warning') }}">{{ t('status.' + o.verification_status) }}</span>
+              </td>
+              <td>{{ o.quantity }} {{ o.quantity_unit }} • {{ o.price_per_unit }} {{ o.price_unit }}</td>
+              <td>{{ o.valid_until.strftime('%Y-%m-%d') }}</td>
+              <td>
+                <form method="post" action="{{ url_for('buyer.update_offer', offer_id=o.id) }}" style="display:flex; gap:0.35rem; flex-wrap:wrap; margin:0;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input name="price_per_unit" type="number" step="0.1" value="{{ o.price_per_unit }}" style="width:90px;">
+                  <input name="quantity" type="number" step="0.1" value="{{ o.quantity }}" style="width:80px;">
+                  <button type="submit" class="btn btn-outline btn-sm">{{ t('common.update') }}</button>
+                </form>
+              </td>
+              <td>
+                {% if o.status == 'active' %}
+                  <form method="post" action="{{ url_for('buyer.withdraw_offer', offer_id=o.id) }}" style="margin:0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger btn-sm">{{ t('common.withdraw') }}</button>
+                  </form>
+                {% else %}-{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="muted">{{ t('dashboard.no_data') }}</p>
+  {% endif %}
+</div>
+{% endblock %}
+

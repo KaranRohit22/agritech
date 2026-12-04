@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ t('disease.result_title') }} #{{ analysis.id }}{% endblock %}
+{% block content %}
+<div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+    <div>
+      <h1 style="margin:0;">{{ t('app.name') }} — #{{ analysis.id }}</h1>
+      <p class="muted">{{ analysis.created_at.strftime('%Y-%m-%d %H:%M UTC') }} • {{ analysis.inference_mode }}</p>
+    </div>
+    <div class="no-print" style="display:flex; gap:0.5rem;">
+      <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">{{ t('disease.print_report') }}</button>
+      <a class="btn btn-outline btn-sm" href="{{ url_for('farmer.history') }}">{{ t('common.back') }}</a>
+    </div>
+  </div>
+
+  <div class="alert alert-warning" style="margin:0.75rem 0;">{{ t('app.ai_disclaimer') }}</div>
+  <p><strong>{{ analysis.predicted_class or t('disease.uncertain_title') }}</strong> • {{ t('disease.confidence') }}: {{ ((analysis.confidence or 0)*100)|round(1) }}%</p>
+
+  {% if top_preds %}
+    <h3>{{ t('disease.top_predictions') }}</h3>
+    <ul>{% for item in top_preds %}<li>{{ item.label }} ({{ (item.confidence * 100)|round(1) }}%)</li>{% endfor %}</ul>
+  {% endif %}
+
+  {% if guidance %}
+    <hr style="border:none; border-top:1px solid var(--border-color); margin:1rem 0;">
+    <h2>{{ guidance.disease_name }}</h2>
+    <p>{{ guidance.summary }}</p>
+    <p><strong>{{ t('disease.symptoms') }}:</strong> {{ guidance.symptoms }}</p>
+    <p><strong>{{ t('disease.immediate_steps') }}:</strong> {{ guidance.immediate_steps }}</p>
+    <p><strong>{{ t('disease.treatment') }}:</strong> {{ guidance.verified_treatment }}</p>
+    <p><strong>{{ t('disease.prevention') }}:</strong> {{ guidance.prevention }}</p>
+    <p><strong>{{ t('disease.warnings') }}:</strong> {{ guidance.safety_warnings }}</p>
+    <p class="muted">{{ t('dashboard.source_label') }}: {{ guidance.source_reference }}</p>
+  {% endif %}
+</div>
+{% endblock %}
+

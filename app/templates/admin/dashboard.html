@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% block title %}{{ t('admin.title') }}{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ t('admin.title') }}</h1>
+  </div>
+</div>
+
+<div class="grid grid-4" style="margin-bottom:1.1rem;">
+  <div class="card"><div class="card-title"><i data-lucide="users" class="icon" style="color:var(--accent);"></i> {{ t('admin.total_users') }}</div><div class="stat-value" data-countup="{{ stats.total_users }}">{{ stats.total_users }}</div></div>
+  <div class="card"><div class="card-title"><i data-lucide="scan-search" class="icon" style="color:var(--accent);"></i> {{ t('admin.total_scans') }}</div><div class="stat-value" data-countup="{{ stats.total_scans }}">{{ stats.total_scans }}</div></div>
+  <div class="card"><div class="card-title"><i data-lucide="clock" class="icon" style="color:var(--accent);"></i> {{ t('admin.pending_approvals') }}</div><div class="stat-value" data-countup="{{ stats.pending_approvals }}">{{ stats.pending_approvals }}</div></div>
+  <div class="card"><div class="card-title"><i data-lucide="flag" class="icon" style="color:var(--accent);"></i> {{ t('admin.open_reports') }}</div><div class="stat-value" data-countup="{{ stats.open_reports }}">{{ stats.open_reports }}</div></div>
+</div>
+
+<!-- Pending Buyer & Shop Profiles -->
+<div class="card" style="margin-bottom:1rem;">
+  <h2 class="card-title">{{ t('admin.pending_profiles') }}</h2>
+  {% if pending_buyers or pending_shops %}
+    <div class="grid grid-2">
+      {% for bp in pending_buyers %}
+        <div style="padding:0.6rem; border:1px solid var(--border-color); border-radius:var(--radius-sm);">
+          <span class="badge badge-info">{{ t('roles.buyer') }}</span> <strong>{{ bp.business_name }}</strong> ({{ bp.district }})
+          <div style="display:flex; gap:0.4rem; margin-top:0.45rem;">
+            <form method="post" action="{{ url_for('admin.review_profile', kind='buyer', profile_id=bp.id, decision='approved') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-primary btn-sm">{{ t('common.approve') }}</button>
+            </form>
+            <form method="post" action="{{ url_for('admin.review_profile', kind='buyer', profile_id=bp.id, decision='rejected') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-danger btn-sm">{{ t('common.reject') }}</button>
+            </form>
+          </div>
+        </div>
+      {% endfor %}
+      {% for sp in pending_shops %}
+        <div style="padding:0.6rem; border:1px solid var(--border-color); border-radius:var(--radius-sm);">
+          <span class="badge badge-info">{{ t('roles.shop_owner') }}</span> <strong>{{ sp.shop_name }}</strong> ({{ sp.district }})
+          <div style="display:flex; gap:0.4rem; margin-top:0.45rem;">
+            <form method="post" action="{{ url_for('admin.review_profile', kind='shop', profile_id=sp.id, decision='approved') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-primary btn-sm">{{ t('common.approve') }}</button>
+            </form>
+            <form method="post" action="{{ url_for('admin.review_profile', kind='shop', profile_id=sp.id, decision='rejected') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-danger btn-sm">{{ t('common.reject') }}</button>
+            </form>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="muted">{{ t('dashboard.no_data') }}</p>
+  {% endif %}
+</div>
+
+<div class="grid grid-2" style="margin-bottom:1rem;">
+  <div class="card">
+    <h2 class="card-title">{{ t('admin.pending_offers') }}</h2>
+    {% if pending_offers %}
+      {% for o in pending_offers %}
+        <div style="padding:0.65rem 0; border-bottom:1px solid var(--border-color);">
+          <strong>{{ o.crop_name }}</strong> — {{ o.price_per_unit }} {{ o.price_unit }} ({{ o.quantity }} {{ o.quantity_unit }}) • {{ o.district }}
+          <div style="display:flex; gap:0.4rem; margin-top:0.4rem;">
+            <form method="post" action="{{ url_for('admin.review_offer', offer_id=o.id, decision='approved') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-primary btn-sm">{{ t('common.approve') }}</button>
+            </form>
+            <form method="post" action="{{ url_for('admin.review_offer', offer_id=o.id, decision='rejected') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-danger btn-sm">{{ t('common.reject') }}</button>
+            </form>
+          </div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="muted">{{ t('dashboard.no_data') }}</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 class="card-title">{{ t('admin.pending_products') }}</h2>
+    {% if pending_products %}
+      {% for p in pending_products %}
+        <div style="padding:0.65rem 0; border-bottom:1px solid var(--border-color);">
+          <strong>{{ p.product_name }}</strong> ({{ t('shops.' + p.category) }}) — ₹{{ p.price }} / {{ p.pack_size }}
+          <div style="display:flex; gap:0.4rem; margin-top:0.4rem;">
+            <form method="post" action="{{ url_for('admin.review_product', product_id=p.id, decision='approved') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-primary btn-sm">{{ t('common.approve') }}</button>
+            </form>
+            <form method="post" action="{{ url_for('admin.review_product', product_id=p.id, decision='rejected') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-danger btn-sm">{{ t('common.reject') }}</button>
+            </form>
+          </div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="muted">{{ t('dashboard.no_data') }}</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:1rem;">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
+    <h2 class="card-title" style="margin:0;">{{ t('admin.account_management') }}</h2>
+    <form method="get" style="display:flex; gap:0.4rem; flex-wrap:wrap; margin:0;">
+      <input name="q" type="text" value="{{ q_user }}" placeholder="{{ t('common.search') }}" style="width:180px;">
+      <select name="role" style="width:auto;">
+        <option value="">All Roles</option>
+        <option value="farmer" {% if role_filter == 'farmer' %}selected{% endif %}>{{ t('roles.farmer') }}</option>
+        <option value="buyer" {% if role_filter == 'buyer' %}selected{% endif %}>{{ t('roles.buyer') }}</option>
+        <option value="shop_owner" {% if role_filter == 'shop_owner' %}selected{% endif %}>{{ t('roles.shop_owner') }}</option>
+      </select>
+      <button type="submit" class="btn btn-outline btn-sm">{{ t('common.filter') }}</button>
+    </form>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>ID</th><th>{{ t('auth.full_name') }}</th><th>{{ t('auth.select_role') }}</th><th>{{ t('auth.district') }}</th><th>Status</th><th>{{ t('common.update') }}</th></tr></thead>
+      <tbody>
+        {% for u in users_page.items %}
+          <tr>
+            <td>#{{ u.id }}</td>
+            <td>{{ u.full_name }}</td>
+            <td>{{ t('roles.' + u.role) }}</td>
+            <td>{{ u.district or '-' }}</td>
+            <td><span class="badge badge-{{ 'success' if u.status == 'active' else 'danger' }}">{{ t('status.' + u.status) }}</span></td>
+            <td>
+              <form method="post" action="{{ url_for('admin.set_user_status', user_id=u.id) }}" style="display:flex; gap:0.35rem; margin:0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <select name="status" style="width:auto;">
+                  <option value="active" {% if u.status == 'active' %}selected{% endif %}>{{ t('status.active') }}</option>
+                  <option value="suspended" {% if u.status == 'suspended' %}selected{% endif %}>{{ t('status.suspended') }}</option>
+                  <option value="deactivated" {% if u.status == 'deactivated' %}selected{% endif %}>{{ t('status.deactivated') }}</option>
+                </select>
+                <button type="submit" class="btn btn-outline btn-sm">{{ t('common.update') }}</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if users_page.pages > 1 %}
+    <div class="pagination">
+      {% if users_page.has_prev %}<a class="btn btn-outline btn-sm" href="{{ url_for('admin.dashboard', q=q_user, role=role_filter, page=users_page.prev_num) }}">{{ t('common.prev') }}</a>{% endif %}
+      <span class="muted">{{ t('common.page_info', page=users_page.page, pages=users_page.pages) }}</span>
+      {% if users_page.has_next %}<a class="btn btn-outline btn-sm" href="{{ url_for('admin.dashboard', q=q_user, role=role_filter, page=users_page.next_num) }}">{{ t('common.next') }}</a>{% endif %}
+    </div>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-bottom:1rem;">
+  <h2 class="card-title">{{ t('admin.reports_moderation') }}</h2>
+  {% if reports %}
+    {% for r in reports %}
+      <div style="padding:0.55rem 0; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">
+        <span><strong>{{ r.target_type }} #{{ r.target_id }}</strong> — {{ r.reason }}</span>
+        <form method="post" action="{{ url_for('admin.resolve_report', report_id=r.id) }}" style="display:flex; gap:0.35rem; margin:0;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" name="status" value="resolved" class="btn btn-primary btn-sm">{{ t('status.resolved') }}</button>
+          <button type="submit" name="status" value="dismissed" class="btn btn-outline btn-sm">{{ t('status.dismissed') }}</button>
+        </form>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p class="muted">{{ t('dashboard.no_data') }}</p>
+  {% endif %}
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2 class="card-title">{{ t('admin.kb_management') }}</h2>
+    <form method="post" action="{{ url_for('admin.add_kb_entry') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="grid grid-2">
+        <div class="form-group"><label>class_key *</label><input name="class_key" required></div>
+        <div class="form-group"><label>{{ t('crops_mgr.crop_name') }} *</label><input name="crop_name" required></div>
+      </div>
+      <div class="form-group"><label>Name (EN) *</label><input name="disease_name_en" required></div>
+      <div class="form-group"><label>Summary (EN) *</label><textarea name="summary_en" rows="2" required></textarea></div>
+      <div class="form-group"><label>{{ t('disease.symptoms') }} (EN) *</label><textarea name="symptoms_en" rows="2" required></textarea></div>
+      <div class="form-group"><label>{{ t('disease.immediate_steps') }} (EN) *</label><textarea name="immediate_steps_en" rows="2" required></textarea></div>
+      <div class="form-group"><label>{{ t('disease.prevention') }} (EN) *</label><textarea name="prevention_en" rows="2" required></textarea></div>
+      <div class="form-group"><label>{{ t('dashboard.source_label') }} *</label><input name="source_reference" required></div>
+      <button type="submit" class="btn btn-primary btn-sm">{{ t('common.submit') }}</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2 class="card-title">{{ t('admin.audit_logs') }}</h2>
+    {% if audit_logs %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>{{ t('dashboard.updated_label') }}</th><th>ID</th><th>Action</th><th>Target</th></tr></thead>
+          <tbody>
+            {% for log in audit_logs %}
+              <tr>
+                <td class="muted">{{ log.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                <td>#{{ log.actor_id or 'sys' }}</td>
+                <td><code>{{ log.action }}</code></td>
+                <td>{{ log.target_type }}:{{ log.target_id }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">{{ t('dashboard.no_data') }}</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+

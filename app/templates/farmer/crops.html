@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}{{ t('crops_mgr.title') }}{% endblock %}
+{% block content %}
+<h1 style="margin-top:0;">{{ t('crops_mgr.title') }}</h1>
+
+<div class="card" style="margin-bottom:1rem;">
+  <h2 class="card-title">{{ t('crops_mgr.add_crop') }}</h2>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="add">
+    <div class="grid grid-3">
+      <div class="form-group">
+        <label>{{ t('crops_mgr.crop_name') }} *</label>
+        <input name="crop_name" type="text" required placeholder="Tomato / Wheat / Cotton">
+      </div>
+      <div class="form-group">
+        <label>{{ t('crops_mgr.variety') }}</label>
+        <input name="variety" type="text">
+      </div>
+      <div class="form-group">
+        <label>{{ t('crops_mgr.season') }}</label>
+        <select name="season">
+          <option value="kharif">Kharif</option>
+          <option value="rabi">Rabi</option>
+          <option value="summer">Summer</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>{{ t('crops_mgr.farm_plot') }}</label>
+        <select name="farm_id">
+          <option value="">-</option>
+          {% for f in user.farms %}<option value="{{ f.id }}">{{ f.farm_name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label>{{ t('crops_mgr.sowing_date') }}</label>
+        <input name="sowing_date" type="date">
+      </div>
+      <div class="form-group">
+        <label>{{ t('crops_mgr.growth_stage') }}</label>
+        <input name="growth_stage" type="text" value="Vegetative">
+      </div>
+    </div>
+    <div class="form-group">
+      <label>{{ t('crops_mgr.notes') }}</label>
+      <input name="notes" type="text">
+    </div>
+    <button type="submit" class="btn btn-primary">{{ t('crops_mgr.add_crop') }}</button>
+  </form>
+</div>
+
+<div class="card">
+  {% if crops %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{{ t('crops_mgr.crop_name') }}</th><th>{{ t('crops_mgr.season') }}</th><th>{{ t('crops_mgr.sowing_date') }}</th><th>{{ t('crops_mgr.growth_stage') }}</th><th>{{ t('common.update') }}</th></tr></thead>
+        <tbody>
+          {% for c in crops %}
+            <tr>
+              <td><strong>{{ c.crop_name }}</strong>{% if c.variety %} ({{ c.variety }}){% endif %}</td>
+              <td>{{ c.season or '-' }}</td>
+              <td>{{ c.sowing_date or '-' }}</td>
+              <td><span class="badge badge-{{ 'success' if c.status == 'active' else 'info' }}">{{ t('status.' + c.status) }}</span> • {{ c.growth_stage }}</td>
+              <td>
+                <form method="post" style="display:flex; gap:0.35rem; flex-wrap:wrap; margin:0;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="action" value="update">
+                  <input type="hidden" name="crop_id" value="{{ c.id }}">
+                  <input name="growth_stage" type="text" value="{{ c.growth_stage }}" style="width:140px;">
+                  <select name="status" style="width:auto;">
+                    <option value="planned" {% if c.status == 'planned' %}selected{% endif %}>{{ t('status.planned') }}</option>
+                    <option value="active" {% if c.status == 'active' %}selected{% endif %}>{{ t('status.active') }}</option>
+                    <option value="harvested" {% if c.status == 'harvested' %}selected{% endif %}>{{ t('status.harvested') }}</option>
+                  </select>
+                  <button type="submit" class="btn btn-outline btn-sm">{{ t('common.update') }}</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="muted">{{ t('dashboard.no_data') }}</p>
+  {% endif %}
+</div>
+{% endblock %}
+

@@ -1,0 +1,344 @@
+{% extends "base.html" %}
+{% block title %}{{ t('nav.home') }}{% endblock %}
+
+{% block content %}
+<!-- B. Hero Section -->
+<section class="hero-section">
+  <div class="container hero-grid">
+    <div>
+      <span class="eyebrow-pill">
+        <i data-lucide="sparkles" class="icon" style="width:15px;height:15px;"></i>
+        <span>{{ t('home.eyebrow') }}</span>
+      </span>
+
+      <h1 class="hero-title">{{ t('home.hero_title') }}</h1>
+      <p class="hero-subtitle">{{ t('home.hero_subtitle') }}</p>
+
+      <div class="hero-actions">
+        {% if current_user %}
+          {% if current_user.role == 'farmer' %}
+            {% set hero_dash_url = url_for('farmer.dashboard') %}
+          {% elif current_user.role == 'buyer' %}
+            {% set hero_dash_url = url_for('buyer.dashboard') %}
+          {% elif current_user.role == 'shop_owner' %}
+            {% set hero_dash_url = url_for('shop.dashboard') %}
+          {% else %}
+            {% set hero_dash_url = url_for('admin.dashboard') %}
+          {% endif %}
+          <a class="btn btn-primary btn-lg" href="{{ hero_dash_url }}">
+            <span>{{ t('home.cta_dashboard') }}</span>
+            <i data-lucide="arrow-right" class="icon"></i>
+          </a>
+        {% else %}
+          <a class="btn btn-primary btn-lg" href="{{ url_for('auth.register') }}">
+            <span>{{ t('home.cta_start') }}</span>
+            <i data-lucide="arrow-right" class="icon"></i>
+          </a>
+        {% endif %}
+        <a class="btn btn-outline btn-lg" href="{{ url_for('public.market') }}">
+          <i data-lucide="trending-up" class="icon"></i>
+          <span>{{ t('home.cta_market') }}</span>
+        </a>
+      </div>
+
+      <div class="trust-row">
+        <span class="trust-item"><i data-lucide="scan-search" class="icon" style="color:var(--accent);"></i> {{ t('home.trust_ai') }}</span>
+        <span class="trust-item"><i data-lucide="languages" class="icon" style="color:var(--accent);"></i> {{ t('home.trust_lang') }}</span>
+        <span class="trust-item"><i data-lucide="shield-check" class="icon" style="color:var(--accent);"></i> {{ t('home.trust_market') }}</span>
+      </div>
+    </div>
+
+    <div class="hero-visual-frame">
+      <img src="{{ url_for('static', filename='img/hero-farm.jpg') }}" alt="AgriTech precision agriculture platform" loading="eager">
+      <div class="hero-visual-caption">
+        <span style="font-weight:600; display:inline-flex; align-items:center; gap:0.4rem;">
+          <i data-lucide="cpu" class="icon" style="color:var(--accent);"></i>
+          {{ t('home.trust_ai') }}
+        </span>
+        <span class="badge badge-success">{{ t('roles.farmer') }} • {{ t('roles.buyer') }} • {{ t('roles.shop_owner') }}</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- C. Feature Showcase (10 Modules) -->
+{% set fallback_auth = url_for('auth.register') %}
+<section class="section-block">
+  <div class="container">
+    <div class="section-header reveal-on-scroll">
+      <span class="eyebrow-pill">{{ t('home.showcase_eyebrow') }}</span>
+      <h2>{{ t('home.showcase_title') }}</h2>
+      <p>{{ t('home.showcase_subtitle') }}</p>
+    </div>
+
+    <div class="bento-grid">
+      <article class="feature-card feature-card--featured reveal-on-scroll">
+        <div>
+          <span class="icon-box"><i data-lucide="scan-search" class="icon icon-lg"></i></span>
+          <h3>{{ t('home.f1_title') }}</h3>
+          <p>{{ t('home.f1_desc') }}</p>
+        </div>
+        <div>
+          <p class="muted" style="font-size:0.8rem; margin-bottom:0.45rem;">{{ t('app.ai_disclaimer') }}</p>
+          <a class="feature-link" href="{{ url_for('farmer.disease_detect') if current_user and current_user.role == 'farmer' else fallback_auth }}">
+            <span>{{ t('home.explore_module') }}</span> <i data-lucide="arrow-up-right" class="icon" style="width:15px;height:15px;"></i>
+          </a>
+        </div>
+      </article>
+
+      <article class="feature-card reveal-on-scroll">
+        <div>
+          <span class="icon-box"><i data-lucide="clipboard-check" class="icon icon-lg"></i></span>
+          <h3>{{ t('home.f2_title') }}</h3>
+          <p>{{ t('home.f2_desc') }}</p>
+        </div>
+        <a class="feature-link" href="{{ url_for('farmer.treatment_planner') if current_user and current_user.role == 'farmer' else fallback_auth }}">
+          <span>{{ t('home.explore_module') }}</span> <i data-lucide="arrow-up-right" class="icon" style="width:15px;height:15px;"></i>
+        </a>
+      </article>
+
+      <article class="feature-card reveal-on-scroll">
+        <div>
+          <span class="icon-box"><i data-lucide="shield-alert" class="icon icon-lg"></i></span>
+          <h3>{{ t('home.f3_title') }}</h3>
+          <p>{{ t('home.f3_desc') }}</p>
+        </div>
+        <a class="feature-link" href="{{ url_for('farmer.risk_warnings') if current_user and current_user.role == 'farmer' else fallback_auth }}">
+          <span>{{ t('home.explore_module') }}</span> <i data-lucide="arrow-up-right" class="icon" style="width:15px;height:15px;"></i>
+        </a>
+      </article>
+
+      <article class="feature-card reveal-on-scroll">
+        <div>
+          <span class="icon-box"><i data-lucide="wheat" class="icon icon-lg"></i></span>
+          <h3>{{ t('home.f4_title') }}</h3>
+          <p>{{ t('home.f4_desc') }}</p>
+        </div>
+        <a class="feature-link" href="{{ url_for('farmer.crop_recommend') if current_user and current_user.role == 'farmer' else fallback_auth }}">
+          <span>{{ t('home.explore_module') }}</span> <i data-lucide="arrow-up-right" class="icon" style="width:15px;height:15px;"></i>
+        </a>
+      </article>
+
+      <article class="feature-card reveal-on-scroll">
+        <div>
+          <span class="icon-box"><i data-lucide="book-open-text" class="icon icon-lg"></i></span>
+          <h3>{{ t('home.f6_title') }}</h3>
+          <p>{{ t('home.f6_desc') }}</p>
+        </div>
+        <a class="feature-link" href="{{ url_for('farmer.knowledge_assistant') if current_user and current_user.role == 'farmer' else fallback_auth }}">
+          <span>{{ t('home.explore_module') }}</span> <i data-lucide="arrow-up-right" class="icon" style="width:15px;height:15px;"></i>
+        </a>
+      </article>
+
+      <article class="feature-card feature-card--featured reveal-on-scroll">
+        <div>
+          <span class="icon-box"><i data-lucide="bot" class="icon icon-lg"></i></span>
+          <h3>{{ t('home.f5_title') }}</h3>
+          <p>{{ t('home.f5_desc') }}</p>
+        </div>
+        <a class="feature-link" href="{{ url_for('farmer.copilot') if current_user and current_user.role == 'farmer' else fallback_auth }}">
+          <span>{{ t('home.explore_module') }}</span> <i data-lucide="arrow-up-right" class="icon" style="width:15px;height:15px;"></i>
+        </a>
+      </article>
+
+      <article class="feature-card reveal-on-scroll">
+        <div>
+          <span class="icon-box"><i data-lucide="cloud-sun" class="icon icon-lg"></i></span>
+          <h3>{{ t('home.f7_title') }}</h3>
+          <p>{{ t('home.f7_desc') }}</p>
+        </div>
+        <a class="feature-link" href="{{ url_for('farmer.weather_view') if current_user and current_user.role == 'farmer' else fallback_auth }}">
+          <span>{{ t('home.explore_module') }}</span> <i data-lucide="arrow-up-right" class="icon" style="width:15px;height:15px;"></i>
+        </a>
+      </article>
+
+      <article class="feature-card reveal-on-scroll">
+        <div>
+          <span class="icon-box"><i data-lucide="trending-up" class="icon icon-lg"></i></span>
+          <h3>{{ t('home.f8_title') }}</h3>
+          <p>{{ t('home.f8_desc') }}</p>
+        </div>
+        <a class="feature-link" href="{{ url_for('public.market') }}">
+          <span>{{ t('home.explore_module') }}</span> <i data-lucide="arrow-up-right" class="icon" style="width:15px;height:15px;"></i>
+        </a>
+      </article>
+
+      <article class="feature-card reveal-on-scroll">
+        <div>
+          <span class="icon-box"><i data-lucide="store" class="icon icon-lg"></i></span>
+          <h3>{{ t('home.f9_title') }}</h3>
+          <p>{{ t('home.f9_desc') }}</p>
+        </div>
+        <a class="feature-link" href="{{ url_for('public.shops') }}">
+          <span>{{ t('home.explore_module') }}</span> <i data-lucide="arrow-up-right" class="icon" style="width:15px;height:15px;"></i>
+        </a>
+      </article>
+
+      <article class="feature-card reveal-on-scroll">
+        <div>
+          <span class="icon-box"><i data-lucide="bell-ring" class="icon icon-lg"></i></span>
+          <h3>{{ t('home.f10_title') }}</h3>
+          <p>{{ t('home.f10_desc') }}</p>
+        </div>
+        <a class="feature-link" href="{{ url_for('notifications.index') if current_user else fallback_auth }}">
+          <span>{{ t('home.explore_module') }}</span> <i data-lucide="arrow-up-right" class="icon" style="width:15px;height:15px;"></i>
+        </a>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- D. How AgriTech Works -->
+<section class="section-block section-block-alt">
+  <div class="container">
+    <div class="section-header reveal-on-scroll">
+      <span class="eyebrow-pill">{{ t('home.how_eyebrow') }}</span>
+      <h2>{{ t('home.how_title') }}</h2>
+      <p>{{ t('home.how_subtitle') }}</p>
+    </div>
+
+    <div class="steps-grid">
+      <div class="step-card reveal-on-scroll">
+        <span class="step-number">01</span>
+        <div style="margin-bottom:0.5rem;"><i data-lucide="map-pin" class="icon" style="color:var(--accent);"></i></div>
+        <h3 style="margin:0 0 0.4rem;">{{ t('home.step1_title') }}</h3>
+        <p class="muted" style="margin:0;">{{ t('home.step1_desc') }}</p>
+      </div>
+      <div class="step-card reveal-on-scroll">
+        <span class="step-number">02</span>
+        <div style="margin-bottom:0.5rem;"><i data-lucide="camera" class="icon" style="color:var(--accent);"></i></div>
+        <h3 style="margin:0 0 0.4rem;">{{ t('home.step2_title') }}</h3>
+        <p class="muted" style="margin:0;">{{ t('home.step2_desc') }}</p>
+      </div>
+      <div class="step-card reveal-on-scroll">
+        <span class="step-number">03</span>
+        <div style="margin-bottom:0.5rem;"><i data-lucide="sparkles" class="icon" style="color:var(--accent);"></i></div>
+        <h3 style="margin:0 0 0.4rem;">{{ t('home.step3_title') }}</h3>
+        <p class="muted" style="margin:0;">{{ t('home.step3_desc') }}</p>
+      </div>
+      <div class="step-card reveal-on-scroll">
+        <span class="step-number">04</span>
+        <div style="margin-bottom:0.5rem;"><i data-lucide="check-circle-2" class="icon" style="color:var(--accent);"></i></div>
+        <h3 style="margin:0 0 0.4rem;">{{ t('home.step4_title') }}</h3>
+        <p class="muted" style="margin:0;">{{ t('home.step4_desc') }}</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- E. Market Preview -->
+<section class="section-block">
+  <div class="container">
+    <div class="section-header reveal-on-scroll">
+      <span class="eyebrow-pill">{{ t('home.preview_eyebrow') }}</span>
+      <h2>{{ t('home.preview_title') }}</h2>
+      <p>{{ t('home.preview_subtitle') }}</p>
+    </div>
+
+    {% if mandi_preview or offer_preview or shop_preview %}
+      <div class="grid grid-3">
+        <div class="card reveal-on-scroll">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+            <h3 class="card-title" style="margin:0;"><i data-lucide="landmark" class="icon" style="color:var(--accent);"></i> {{ t('market.mandi_tab') }}</h3>
+            <span class="badge badge-info">{{ t('dashboard.source_label') }}</span>
+          </div>
+          {% if mandi_preview %}
+            {% for m in mandi_preview %}
+              <div style="padding:0.55rem 0; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; gap:0.5rem;">
+                <div>
+                  <strong>{{ m.commodity }}</strong><br>
+                  <small class="muted">{{ m.market_name }} • {{ m.price_date }}</small>
+                </div>
+                <div style="text-align:right;">
+                  <strong>{{ m.modal_price }} {{ m.unit }}</strong>
+                </div>
+              </div>
+            {% endfor %}
+          {% else %}
+            <p class="muted">{{ t('dashboard.no_data') }}</p>
+          {% endif %}
+          <div style="margin-top:0.85rem;">
+            <a class="btn btn-outline btn-sm" href="{{ url_for('public.market') }}">{{ t('common.view_all') }}</a>
+          </div>
+        </div>
+
+        <div class="card reveal-on-scroll">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+            <h3 class="card-title" style="margin:0;"><i data-lucide="handshake" class="icon" style="color:var(--accent);"></i> {{ t('market.buyer_tab') }}</h3>
+            <span class="badge badge-success">{{ t('status.approved') }}</span>
+          </div>
+          {% if offer_preview %}
+            {% for o, bp in offer_preview %}
+              <div style="padding:0.55rem 0; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; gap:0.5rem;">
+                <div>
+                  <strong>{{ o.crop_name }}</strong><br>
+                  <small class="muted">{{ bp.business_name }} • {{ o.district }}</small>
+                </div>
+                <div style="text-align:right;">
+                  <strong>{{ o.price_per_unit }} {{ o.price_unit }}</strong>
+                </div>
+              </div>
+            {% endfor %}
+          {% else %}
+            <p class="muted">{{ t('market.no_offers') }}</p>
+          {% endif %}
+          <div style="margin-top:0.85rem;">
+            <a class="btn btn-outline btn-sm" href="{{ url_for('public.market') }}">{{ t('common.view_all') }}</a>
+          </div>
+        </div>
+
+        <div class="card reveal-on-scroll">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+            <h3 class="card-title" style="margin:0;"><i data-lucide="store" class="icon" style="color:var(--accent);"></i> {{ t('nav.shops') }}</h3>
+            <span class="badge badge-success">{{ t('status.approved') }}</span>
+          </div>
+          {% if shop_preview %}
+            {% for sp_prod, sp_prof in shop_preview %}
+              <div style="padding:0.55rem 0; border-bottom:1px solid var(--border-color); display:flex; justify-content:space-between; gap:0.5rem;">
+                <div>
+                  <strong>{{ sp_prod.product_name }}</strong><br>
+                  <small class="muted">{{ sp_prof.shop_name }} • {{ sp_prof.district }}</small>
+                </div>
+                <div style="text-align:right;">
+                  <strong>₹{{ sp_prod.price }}</strong>
+                </div>
+              </div>
+            {% endfor %}
+          {% else %}
+            <p class="muted">{{ t('dashboard.no_data') }}</p>
+          {% endif %}
+          <div style="margin-top:0.85rem;">
+            <a class="btn btn-outline btn-sm" href="{{ url_for('public.shops') }}">{{ t('common.view_all') }}</a>
+          </div>
+        </div>
+      </div>
+    {% else %}
+      <div class="card empty-state">
+        <p>{{ t('home.preview_empty') }}</p>
+        <div style="display:flex; gap:0.5rem; justify-content:center; flex-wrap:wrap;">
+          <a class="btn btn-primary btn-sm" href="{{ url_for('public.market') }}">{{ t('nav.market') }}</a>
+          <a class="btn btn-outline btn-sm" href="{{ url_for('public.shops') }}">{{ t('nav.shops') }}</a>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+<!-- F. Final CTA -->
+<section class="section-block" style="padding-top: 0;">
+  <div class="container">
+    <div class="cta-banner reveal-on-scroll">
+      <div>
+        <h2 style="font-size:clamp(1.4rem, 2.3vw, 1.9rem);">{{ t('home.final_title') }}</h2>
+        <p>{{ t('home.final_desc') }}</p>
+      </div>
+      <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
+        {% if not current_user %}
+          <a class="btn btn-white btn-lg" href="{{ url_for('auth.register') }}">{{ t('home.cta_start') }}</a>
+        {% endif %}
+        <a class="btn btn-outline btn-lg" style="color:#fff; border-color:rgba(255,255,255,0.45);" href="{{ url_for('public.market') }}">{{ t('nav.market') }}</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
