@@ -15,6 +15,7 @@ from app.models.marketplace import BuyerOffer, Enquiry, EnquiryMessage, ShopProd
 from app.models.system import ContentReport
 from app.models.user import BuyerProfile, ShopProfile, User
 from app.services.notifications import create_notification
+from app.services.security import safe_referrer_or
 
 public_bp = Blueprint("public", __name__)
 
@@ -245,12 +246,27 @@ def send_enquiry():
 
     if not target_user_id or target_role not in {"buyer", "shop_owner"} or len(message) < 5:
         flash("Please enter a valid enquiry message (at least 5 characters).", "error")
-        return redirect(request.referrer or url_for("public.market"))
+        return redirect(safe_referrer_or("public.market"))
+
+    if target_user_id == g.current_user.id:
+        flash("You cannot send an enquiry to your own account.", "error")
+        return redirect(safe_referrer_or("public.market"))
 
     target_user = db.session.get(User, target_user_id)
-    if not target_user or target_user.role != target_role:
+    if not target_user or target_user.role != target_role or target_user.status != "active":
         flash("Target account not found.", "error")
-        return redirect(request.referrer or url_for("public.market"))
+        return redirect(safe_referrer_or("public.market"))
+
+    if offer_id is not None:
+        offer_ok = BuyerOffer.query.filter_by(id=offer_id, buyer_id=target_user.id).first()
+        if not offer_ok:
+            flash("Referenced buyer offer was not found.", "error")
+            return redirect(safe_referrer_or("public.market"))
+    if product_id is not None:
+        prod_ok = ShopProduct.query.filter_by(id=product_id, shop_id=target_user.id).first()
+        if not prod_ok:
+            flash("Referenced shop product was not found.", "error")
+            return redirect(safe_referrer_or("public.shops"))
 
     enq = Enquiry(
         sender_id=g.current_user.id,
@@ -285,7 +301,7 @@ def send_enquiry():
     )
     db.session.commit()
     flash(translate("flash.enquiry_sent"), "success")
-    return redirect(request.referrer or url_for("public.market"))
+    return redirect(safe_referrer_or("public.market"))
 
 
 @public_bp.route("/report", methods=["POST"])
@@ -296,7 +312,16 @@ def report_listing():
     reason = (request.form.get("reason") or "").strip()
     if target_type not in {"buyer_offer", "shop_product"} or not target_id or len(reason) < 5:
         flash("Provide a valid reason to report this listing.", "error")
-        return redirect(request.referrer or url_for("public.home"))
+        return redirect(safe_referrer_or("public.home"))
+
+    listing = (
+        db.session.get(BuyerOffer, target_id)
+        if target_type == "buyer_offer"
+        else db.session.get(ShopProduct, target_id)
+    )
+    if not listing:
+        flash("Reported listing was not found.", "error")
+        return redirect(safe_referrer_or("public.home"))
 
     db.session.add(
         ContentReport(
@@ -308,4 +333,4 @@ def report_listing():
     )
     db.session.commit()
     flash(translate("flash.report_submitted"), "info")
-    return redirect(request.referrer or url_for("public.home"))
+    return redirect(safe_referrer_or("public.home"))

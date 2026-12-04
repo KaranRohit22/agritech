@@ -20,9 +20,10 @@ from app.services.security import (
     needs_rehash,
     normalize_email,
     normalize_phone,
+    password_fingerprint,
     validate_password_strength,
     verify_password,
-    verify_reset_token,
+    verify_reset_token_payload,
 )
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
@@ -252,7 +253,7 @@ def forgot_password():
 
     demo_reset_link = None
     if user and user.status == "active":
-        token = generate_reset_token(user.id)
+        token = generate_reset_token(user.id, user.password_hash)
         log_audit(user.id, "auth.password_reset_requested", "user", user.id, commit=True)
         if current_app.debug or current_app.testing:
             demo_reset_link = url_for("auth.reset_password", token=token, _external=False)
@@ -263,8 +264,16 @@ def forgot_password():
 
 @auth_bp.route("/reset-password/<token>", methods=["GET", "POST"])
 def reset_password(token: str):
-    user_id = verify_reset_token(token)
-    if user_id is None:
+    parsed = verify_reset_token_payload(token)
+    user = db.session.get(User, parsed[0]) if parsed else None
+    token_valid = bool(
+        parsed
+        and user
+        and user.status == "active"
+        and parsed[1] is not None
+        and parsed[1] == password_fingerprint(user.password_hash)
+    )
+    if not token_valid:
         flash("This password reset link is invalid or has expired.", "error")
         return redirect(url_for("auth.forgot_password"))
 
@@ -281,11 +290,6 @@ def reset_password(token: str):
     if pw_err:
         flash(translate(pw_err), "error")
         return render_template("auth/reset_password.html", token=token), 400
-
-    user = db.session.get(User, user_id)
-    if not user or user.status != "active":
-        flash(translate("flash.account_suspended"), "error")
-        return redirect(url_for("auth.login"))
 
     user.password_hash = hash_password(password)
     log_audit(user.id, "auth.password_reset_completed", "user", user.id)
@@ -364,10 +368,16 @@ def profile():
                 flash("Farm name is required.", "error")
                 return redirect(url_for("auth.profile"))
             area_raw = (request.form.get("area_acres") or "").strip()
-            try:
-                area_acres = float(area_raw) if area_raw else None
-            except ValueError:
-                area_acres = None
+            area_acres = None
+            if area_raw:
+                try:
+                    area_acres = float(area_raw)
+                except ValueError:
+                    flash("Farm area must be a valid positive number.", "error")
+                    return redirect(url_for("auth.profile"))
+                if area_acres <= 0:
+                    flash("Farm area must be greater than zero acres.", "error")
+                    return redirect(url_for("auth.profile"))
             db.session.add(
                 Farm(
                     farmer_id=user.id,
@@ -387,7 +397,12 @@ def profile():
         elif action == "edit_farm" and user.role == "farmer":
             farm_id = request.form.get("farm_id", type=int)
             farm = Farm.query.filter_by(id=farm_id, farmer_id=user.id).first_or_404()
-            farm.farm_name = (request.form.get("farm_name") or farm.farm_name).strip()
+            new_farm_name = (request.form.get("farm_name") or "").strip()
+            if new_farm_name:
+                farm.farm_name = new_farm_name
+            elif "farm_name" in request.form:
+                flash("Farm name cannot be blank.", "error")
+                return redirect(url_for("auth.profile"))
             farm.soil_type = (request.form.get("soil_type") or "").strip() or None
             farm.irrigation_source = (request.form.get("irrigation_source") or "").strip() or None
             farm.primary_crops = (request.form.get("primary_crops") or "").strip() or None

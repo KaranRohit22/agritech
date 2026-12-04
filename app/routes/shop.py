@@ -78,10 +78,18 @@ def update_stock(product_id: int):
     if availability in {"in_stock", "limited", "out_of_stock"}:
         product.availability_status = availability
 
-    new_price = request.form.get("price", type=float)
-    if new_price and new_price > 0 and new_price != product.price:
-        product.price = new_price
-        product.verification_status = "pending_verification"
+    price_raw = (request.form.get("price") or "").strip()
+    if price_raw:
+        try:
+            new_price = float(price_raw)
+        except ValueError:
+            new_price = -1.0
+        if new_price <= 0:
+            flash("Product price must be a positive number.", "error")
+            return redirect(url_for("shop.products"))
+        if new_price != product.price:
+            product.price = new_price
+            product.verification_status = "pending_verification"
     product.last_updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
     # Notify farmers who enquired about this product if stock returns to in_stock (#44)
@@ -133,13 +141,14 @@ def enquiries():
             enq.reply_message = reply
             enq.status = "responded"
             db.session.add(EnquiryMessage(enquiry_id=enq.id, author_id=user.id, body=reply, is_demo=enq.is_demo))
+            sender_link = url_for("farmer.history") if (enq.sender and enq.sender.role == "farmer") else url_for("notifications.index")
             create_notification(
                 user_id=enq.sender_id,
                 category="enquiry",
                 severity="info",
                 title=f"Shop Reply from {user.full_name}",
                 message=reply[:180],
-                link_url=url_for("farmer.history"),
+                link_url=sender_link,
                 source_label="Shop Enquiry",
                 is_demo=enq.is_demo,
                 dedupe_hours=0,

@@ -8,6 +8,7 @@ from app.auth.decorators import login_required
 from app.extensions import db
 from app.models.system import Notification
 from app.services.notifications import NOTIFICATION_CATEGORIES
+from app.services.security import safe_referrer_or
 
 notifications_bp = Blueprint("notifications", __name__, url_prefix="/notifications")
 
@@ -37,7 +38,7 @@ def mark_read(notif_id: int):
     notif = Notification.query.filter_by(id=notif_id, user_id=g.current_user.id).first_or_404()
     notif.is_read = True
     db.session.commit()
-    return redirect(request.referrer or url_for("notifications.index"))
+    return redirect(safe_referrer_or("notifications.index"))
 
 
 @notifications_bp.route("/read-all", methods=["POST"])

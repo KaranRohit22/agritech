@@ -53,7 +53,7 @@
             </select>
           </form>
 
-          <button type="button" class="btn btn-outline btn-sm" id="theme-toggle-btn" aria-label="{{ t('auth.theme') }}">
+          <button type="button" class="btn btn-outline btn-sm" id="theme-toggle-btn" data-theme-toggle data-label-dark="{{ t('nav.theme_dark') }}" data-label-light="{{ t('nav.theme_light') }}" aria-label="{{ t('auth.theme') }}">
             <i data-lucide="{{ 'moon' if current_theme == 'light' else 'sun' }}" class="icon"></i>
             <span>{{ t('nav.theme_dark') if current_theme == 'light' else t('nav.theme_light') }}</span>
           </button>
@@ -98,7 +98,7 @@
             <option value="gu" {% if current_lang == 'gu' %}selected{% endif %}>ગુજરાતી</option>
           </select>
         </form>
-        <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('theme-toggle-btn')?.click()">
+        <button type="button" class="btn btn-outline btn-sm" data-theme-toggle data-label-dark="{{ t('nav.theme_dark') }}" data-label-light="{{ t('nav.theme_light') }}" aria-label="{{ t('auth.theme') }}">
           <i data-lucide="{{ 'moon' if current_theme == 'light' else 'sun' }}" class="icon"></i>
           <span>{{ t('nav.theme_dark') if current_theme == 'light' else t('nav.theme_light') }}</span>
         </button>
@@ -210,7 +210,7 @@
             </select>
           </form>
 
-          <button type="button" class="btn btn-outline btn-sm" id="theme-toggle-btn">
+          <button type="button" class="btn btn-outline btn-sm" id="theme-toggle-btn" data-theme-toggle data-label-dark="{{ t('nav.theme_dark') }}" data-label-light="{{ t('nav.theme_light') }}" aria-label="{{ t('auth.theme') }}">
             <i data-lucide="{{ 'moon' if current_theme == 'light' else 'sun' }}" class="icon"></i>
             <span>{{ t('nav.theme_dark') if current_theme == 'light' else t('nav.theme_light') }}</span>
           </button>

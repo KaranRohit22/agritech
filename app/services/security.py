@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from typing import Any
@@ -9,7 +10,7 @@ from urllib.parse import urljoin, urlparse
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
-from flask import current_app, request
+from flask import current_app, request, url_for
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from app.extensions import db
@@ -74,18 +75,35 @@ def validate_password_strength(password: str) -> str | None:
     return None
 
 
-def generate_reset_token(user_id: int) -> str:
+def password_fingerprint(password_hash: str) -> str:
+    """Short non-reversible hash fingerprint so reset tokens invalidate after password changes."""
+    return hashlib.sha256((password_hash or "").encode("utf-8")).hexdigest()[:16]
+
+
+def generate_reset_token(user_id: int, password_hash: str | None = None) -> str:
     serializer = URLSafeTimedSerializer(current_app.config["SECRET_KEY"], salt="agritech-password-reset")
-    return serializer.dumps({"uid": user_id})
+    if password_hash is None:
+        from app.models.user import User
+
+        user = db.session.get(User, user_id)
+        password_hash = user.password_hash if user else ""
+    payload: dict[str, Any] = {"uid": user_id, "fp": password_fingerprint(password_hash)}
+    return serializer.dumps(payload)
 
 
-def verify_reset_token(token: str, max_age_seconds: int = 1800) -> int | None:
+def verify_reset_token_payload(token: str, max_age_seconds: int = 1800) -> tuple[int, str | None] | None:
     serializer = URLSafeTimedSerializer(current_app.config["SECRET_KEY"], salt="agritech-password-reset")
     try:
         payload = serializer.loads(token, max_age=max_age_seconds)
-        return int(payload["uid"])
+        fp = payload.get("fp")
+        return int(payload["uid"]), (str(fp) if fp is not None else None)
     except (BadSignature, SignatureExpired, KeyError, ValueError, TypeError):
         return None
+
+
+def verify_reset_token(token: str, max_age_seconds: int = 1800) -> int | None:
+    parsed = verify_reset_token_payload(token, max_age_seconds=max_age_seconds)
+    return parsed[0] if parsed else None
 
 
 def is_safe_redirect_url(target: str | None) -> bool:
@@ -94,6 +112,14 @@ def is_safe_redirect_url(target: str | None) -> bool:
     ref_url = urlparse(request.host_url)
     test_url = urlparse(urljoin(request.host_url, target))
     return test_url.scheme in ("http", "https") and ref_url.netloc == test_url.netloc
+
+
+def safe_referrer_or(default_endpoint: str, **values: Any) -> str:
+    """Return request.referrer only if it stays on-origin, else url_for(default_endpoint)."""
+    ref = request.referrer
+    if ref and is_safe_redirect_url(ref):
+        return ref
+    return url_for(default_endpoint, **values)
 
 
 def log_audit(

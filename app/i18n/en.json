@@ -356,7 +356,11 @@
     "403_title": "403 — Access Restricted",
     "403_desc": "Your current role does not have permission to view this page or perform this action.",
     "404_title": "404 — Page Not Found",
-    "404_desc": "The requested resource could not be found."
+    "404_desc": "The requested resource could not be found.",
+    "413_title": "413 — File Too Large",
+    "413_desc": "The uploaded file exceeds the maximum allowed upload size.",
+    "500_title": "500 — Something Went Wrong",
+    "500_desc": "An unexpected server error occurred. Please try again shortly."
   },
   "flash": {
     "login_required": "Please log in to continue.",

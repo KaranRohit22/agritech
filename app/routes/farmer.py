@@ -30,7 +30,7 @@ from app.i18n import get_current_language, localized_field, translate
 from app.models.agriculture import CropRecommendation, DiseaseAnalysis, KnowledgeArticle, TreatmentPlan
 from app.models.marketplace import BuyerOffer, Enquiry, EnquiryMessage
 from app.models.system import FarmingActivity, Notification
-from app.models.user import FarmCrop
+from app.models.user import Farm, FarmCrop
 from app.services.copilot import answer_knowledge_question, build_daily_copilot_plan, ensure_starter_knowledge_articles
 from app.services.crop_advisor import recommend_crops
 from app.services.disease_ai import (
@@ -47,6 +47,21 @@ from app.services.treatment_kb import (
 )
 
 farmer_bp = Blueprint("farmer", __name__, url_prefix="/farmer")
+
+
+def _validate_owned_farm_id(user_id: int, farm_id: int | None) -> tuple[int | None, bool]:
+    """Ensure optional farm_id references an existing Farm owned by user_id."""
+    if farm_id is None:
+        return None, True
+    farm = Farm.query.filter_by(id=farm_id, farmer_id=user_id).first()
+    return (farm.id, True) if farm else (None, False)
+
+
+def _csv_safe(value: object) -> object:
+    """Prevent spreadsheet formula injection in exported CSV text cells."""
+    if isinstance(value, str) and value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{value}"
+    return value
 
 
 @farmer_bp.route("/dashboard")
@@ -104,9 +119,13 @@ def crops():
             if not crop_name:
                 flash("Crop name is required.", "error")
                 return redirect(url_for("farmer.crops"))
+            farm_id, farm_ok = _validate_owned_farm_id(user.id, request.form.get("farm_id", type=int))
+            if not farm_ok:
+                flash("Selected farm plot was not found in your account.", "error")
+                return redirect(url_for("farmer.crops"))
             crop = FarmCrop(
                 farmer_id=user.id,
-                farm_id=request.form.get("farm_id", type=int),
+                farm_id=farm_id,
                 crop_name=crop_name,
                 variety=(request.form.get("variety") or "").strip() or None,
                 season=(request.form.get("season") or "kharif").strip(),
@@ -169,10 +188,15 @@ def disease_detect():
         flash(inference.get("error", "Inference unavailable."), "warning")
         return render_template("farmer/disease_detect.html", result=None, guidance=None), 503
 
+    farm_id, farm_ok = _validate_owned_farm_id(g.current_user.id, request.form.get("farm_id", type=int))
+    if not farm_ok:
+        flash("Selected farm plot was not found in your account.", "error")
+        return render_template("farmer/disease_detect.html", result=None, guidance=None), 400
+
     saved_name = save_uploaded_image(raw_bytes, current_app.config["UPLOAD_FOLDER"], file_obj.filename or "leaf.jpg")
     analysis = DiseaseAnalysis(
         user_id=g.current_user.id,
-        farm_id=request.form.get("farm_id", type=int),
+        farm_id=farm_id,
         image_filename=saved_name,
         image_quality_status=validation.quality_status,
         image_quality_notes=" | ".join(validation.quality_notes or []) or None,
@@ -351,6 +375,22 @@ def crop_recommend():
         reading_source = (request.form.get("reading_source") or "user_estimated").strip()
         if reading_source not in {"measured", "user_estimated", "simulated"}:
             reading_source = "user_estimated"
+
+        range_errors: list[str] = []
+        if inputs["ph"] is not None and not (0.0 <= inputs["ph"] <= 14.0):
+            range_errors.append("Soil pH must be between 0 and 14.")
+        if inputs["humidity"] is not None and not (0.0 <= inputs["humidity"] <= 100.0):
+            range_errors.append("Humidity must be between 0% and 100%.")
+        for nutrient in ("nitrogen", "phosphorus", "potassium", "rainfall"):
+            if inputs[nutrient] is not None and inputs[nutrient] < 0:
+                range_errors.append(f"{nutrient.capitalize()} cannot be negative.")
+        if inputs["temperature"] is not None and not (-10.0 <= inputs["temperature"] <= 60.0):
+            range_errors.append("Temperature must be between -10°C and 60°C.")
+
+        if range_errors:
+            for err in range_errors:
+                flash(err, "error")
+            return render_template("farmer/crop_recommend.html", user=user, output=None), 400
 
         input_sources = {"soil_and_npk": reading_source, "weather_and_season": "user_entered"}
         output = recommend_crops(inputs, input_sources, lang=lang)
@@ -540,15 +580,15 @@ def export_csv(kind: str):
     if kind == "scans":
         writer.writerow(["ID", "Predicted Class", "Confidence", "Status", "Inference Mode", "Demo Data", "Created UTC"])
         for row in DiseaseAnalysis.query.filter_by(user_id=user.id).order_by(DiseaseAnalysis.created_at.desc()).all():
-            writer.writerow([row.id, row.predicted_class or "uncertain", row.confidence or 0, row.status, row.inference_mode, row.is_demo, row.created_at])
+            writer.writerow([row.id, _csv_safe(row.predicted_class or "uncertain"), row.confidence or 0, _csv_safe(row.status), _csv_safe(row.inference_mode), row.is_demo, row.created_at])
     elif kind == "activities":
         writer.writerow(["ID", "Type", "Title", "Details", "Demo Data", "Created UTC"])
         for row in FarmingActivity.query.filter_by(user_id=user.id).order_by(FarmingActivity.created_at.desc()).all():
-            writer.writerow([row.id, row.activity_type, row.title, row.details or "", row.is_demo, row.created_at])
+            writer.writerow([row.id, _csv_safe(row.activity_type), _csv_safe(row.title), _csv_safe(row.details or ""), row.is_demo, row.created_at])
     elif kind == "recommendations":
         writer.writerow(["ID", "District", "Season", "Soil Type", "pH", "Input Sources", "Demo Data", "Created UTC"])
         for row in CropRecommendation.query.filter_by(user_id=user.id).order_by(CropRecommendation.created_at.desc()).all():
-            writer.writerow([row.id, row.district, row.season, row.soil_type, row.ph, row.input_sources_json, row.is_demo, row.created_at])
+            writer.writerow([row.id, _csv_safe(row.district), _csv_safe(row.season), _csv_safe(row.soil_type), row.ph, _csv_safe(row.input_sources_json), row.is_demo, row.created_at])
     else:
         abort(404)
 

@@ -231,7 +231,8 @@ def answer_knowledge_question(
     cleaned = query.strip()
     articles = KnowledgeArticle.query.filter_by(is_active=True).all()
 
-    tokens = [tok for tok in cleaned.lower().split() if len(tok) > 2]
+    raw_tokens = (tok.strip(".,?!;:\"'()[]{}") for tok in cleaned.lower().split())
+    tokens = [tok for tok in raw_tokens if len(tok) > 2]
     scored_matches: list[tuple[int, KnowledgeArticle]] = []
     for art in articles:
         haystack = " ".join(

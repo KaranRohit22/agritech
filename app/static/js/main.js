@@ -35,22 +35,48 @@ document.addEventListener("DOMContentLoaded", () => {
     onScroll();
   }
 
-  // Theme Switching with Backend + LocalStorage Persistence
-  const themeBtn = document.getElementById("theme-toggle-btn");
-  if (themeBtn) {
-    themeBtn.addEventListener("click", async () => {
-      const current = document.documentElement.getAttribute("data-theme") || "light";
-      const next = current === "light" ? "dark" : "light";
-      document.documentElement.setAttribute("data-theme", next);
-      localStorage.setItem("agritech_theme", next);
-      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
-      try {
-        await fetch("/auth/preferences", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
-          body: JSON.stringify({ theme: next }),
-        });
-      } catch (_) {}
+  // Theme Switching with Backend + LocalStorage Persistence & Live Label/Icon Sync
+  const themeButtons = document.querySelectorAll("[data-theme-toggle], #theme-toggle-btn");
+  const syncThemeButtons = (activeTheme) => {
+    themeButtons.forEach((btn) => {
+      const labelSpan = btn.querySelector("span");
+      if (labelSpan) {
+        labelSpan.textContent =
+          activeTheme === "light"
+            ? btn.getAttribute("data-label-dark") || "Dark"
+            : btn.getAttribute("data-label-light") || "Light";
+      }
+      const iconEl = btn.querySelector("[data-lucide], svg");
+      if (iconEl) {
+        const nextIcon = activeTheme === "light" ? "moon" : "sun";
+        const newIcon = document.createElement("i");
+        newIcon.setAttribute("data-lucide", nextIcon);
+        newIcon.className = "icon";
+        iconEl.replaceWith(newIcon);
+      }
+    });
+    if (typeof lucide !== "undefined" && typeof lucide.createIcons === "function") {
+      lucide.createIcons();
+    }
+  };
+
+  if (themeButtons.length > 0) {
+    themeButtons.forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const current = document.documentElement.getAttribute("data-theme") || "light";
+        const next = current === "light" ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", next);
+        localStorage.setItem("agritech_theme", next);
+        syncThemeButtons(next);
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
+        try {
+          await fetch("/auth/preferences", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
+            body: JSON.stringify({ theme: next }),
+          });
+        } catch (_) {}
+      });
     });
   }
 

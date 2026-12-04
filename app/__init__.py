@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from pathlib import Path
 
 os.environ.setdefault("DISABLE_SQLALCHEMY_CEXT", "1")
@@ -31,22 +32,34 @@ def create_app(config_name: str | None = None) -> Flask:
     app = Flask(__name__, instance_relative_config=True, instance_path=instance_path)
     app.config.from_object(cfg_class)
 
-    Path(app.instance_path).mkdir(parents=True, exist_ok=True)
-    Path(app.config["UPLOAD_FOLDER"]).mkdir(parents=True, exist_ok=True)
+    try:
+        Path(app.instance_path).mkdir(parents=True, exist_ok=True)
+        Path(app.config["UPLOAD_FOLDER"]).mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
 
     db.init_app(app)
     migrate.init_app(app, db)
     csrf.init_app(app)
     limiter.init_app(app)
 
-    if os.getenv("VERCEL") and env_name != "testing":
-        from sqlalchemy import inspect
+    _db_init_lock = threading.Lock()
+    _db_init_done = False
 
-        with app.app_context():
+    def _ensure_vercel_db_ready() -> None:
+        nonlocal _db_init_done
+        if _db_init_done or not os.getenv("VERCEL") or env_name == "testing":
+            return
+        with _db_init_lock:
+            if _db_init_done:
+                return
+            from sqlalchemy import inspect
+
             if not inspect(db.engine).has_table("users"):
                 db.create_all()
                 ensure_starter_disease_kb()
                 ensure_starter_knowledge_articles()
+            _db_init_done = True
 
     from app.auth.routes import auth_bp
     from app.routes.admin import admin_bp
@@ -66,6 +79,7 @@ def create_app(config_name: str | None = None) -> Flask:
 
     @app.before_request
     def _before_request() -> None:
+        _ensure_vercel_db_ready()
         load_current_user()
 
     @app.context_processor

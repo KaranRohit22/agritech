@@ -77,13 +77,37 @@ def offers():
 @role_required("buyer")
 def update_offer(offer_id: int):
     offer = BuyerOffer.query.filter_by(id=offer_id, buyer_id=g.current_user.id).first_or_404()
-    new_price = request.form.get("price_per_unit", type=float)
-    new_qty = request.form.get("quantity", type=float)
+    if offer.status == "withdrawn":
+        flash("Withdrawn offers cannot be updated; create a new offer instead.", "error")
+        return redirect(url_for("buyer.offers"))
+
+    price_raw = (request.form.get("price_per_unit") or "").strip()
+    qty_raw = (request.form.get("quantity") or "").strip()
     days_valid = request.form.get("valid_days", type=int) or 7
 
-    if new_price and new_price > 0:
+    new_price = None
+    if price_raw:
+        try:
+            new_price = float(price_raw)
+        except ValueError:
+            new_price = -1.0
+        if new_price <= 0:
+            flash("Offer price must be a positive number.", "error")
+            return redirect(url_for("buyer.offers"))
+
+    new_qty = None
+    if qty_raw:
+        try:
+            new_qty = float(qty_raw)
+        except ValueError:
+            new_qty = -1.0
+        if new_qty <= 0:
+            flash("Offer quantity must be a positive number.", "error")
+            return redirect(url_for("buyer.offers"))
+
+    if new_price is not None:
         offer.price_per_unit = new_price
-    if new_qty and new_qty > 0:
+    if new_qty is not None:
         offer.quantity = new_qty
     offer.valid_until = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=max(1, min(days_valid, 90)))
     offer.status = "active"
@@ -119,13 +143,14 @@ def enquiries():
             enq.reply_message = reply
             enq.status = "responded"
             db.session.add(EnquiryMessage(enquiry_id=enq.id, author_id=user.id, body=reply, is_demo=enq.is_demo))
+            sender_link = url_for("farmer.history") if (enq.sender and enq.sender.role == "farmer") else url_for("notifications.index")
             create_notification(
                 user_id=enq.sender_id,
                 category="enquiry",
                 severity="info",
                 title=f"Buyer Reply from {user.full_name}",
                 message=reply[:180],
-                link_url=url_for("farmer.history"),
+                link_url=sender_link,
                 source_label="Buyer Enquiry",
                 is_demo=enq.is_demo,
                 dedupe_hours=0,
