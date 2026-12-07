@@ -29,7 +29,14 @@ def create_app(config_name: str | None = None) -> Flask:
     cfg_class = CONFIG_BY_NAME.get(env_name, CONFIG_BY_NAME["development"])
 
     instance_path = "/tmp/instance" if os.getenv("VERCEL") else None
-    app = Flask(__name__, instance_relative_config=True, instance_path=instance_path)
+    package_dir = Path(__file__).resolve().parent
+    app = Flask(
+        __name__,
+        instance_relative_config=True,
+        instance_path=instance_path,
+        template_folder=str(package_dir / "templates"),
+        static_folder=str(package_dir / "static"),
+    )
     app.config.from_object(cfg_class)
 
     try:

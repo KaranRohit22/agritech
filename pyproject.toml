@@ -43,8 +43,20 @@ dev = [
   "pytest>=8.0.0",
 ]
 
+[tool.setuptools]
+include-package-data = true
+
 [tool.setuptools.packages.find]
 include = ["app*"]
+
+[tool.setuptools.package-data]
+app = [
+  "templates/*.html",
+  "templates/*/*.html",
+  "static/*",
+  "static/*/*",
+  "i18n/*.json",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
