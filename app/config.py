@@ -6,6 +6,10 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+from dotenv import load_dotenv
+from sqlalchemy.pool import NullPool
+
+load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 IS_VERCEL = bool(os.getenv("VERCEL"))
@@ -15,11 +19,21 @@ def _resolve_database_uri() -> str:
     raw = (os.getenv("DATABASE_URL") or "").strip()
     if raw:
         if raw.startswith("postgres://"):
-            return raw.replace("postgres://", "postgresql://", 1)
+            raw = raw.replace("postgres://", "postgresql://", 1)
+        if ("supabase.co" in raw or "supabase.com" in raw) and "sslmode=" not in raw:
+            sep = "&" if "?" in raw else "?"
+            raw = f"{raw}{sep}sslmode=require"
         return raw
     if IS_VERCEL:
         return "sqlite:////tmp/agritech.db"
     return f"sqlite:///{(BASE_DIR / 'instance' / 'agritech.db').as_posix()}"
+
+
+def _resolve_engine_options(db_uri: str) -> dict:
+    if IS_VERCEL and db_uri.startswith("postgresql://"):
+        # Serverless functions should not hold idle QueuePool sockets against Supabase pooler limits.
+        return {"poolclass": NullPool, "pool_pre_ping": True}
+    return {"pool_pre_ping": True}
 
 
 class Config:
@@ -30,7 +44,7 @@ class Config:
 
     SQLALCHEMY_DATABASE_URI = _resolve_database_uri()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
+    SQLALCHEMY_ENGINE_OPTIONS = _resolve_engine_options(SQLALCHEMY_DATABASE_URI)
 
     # Upload & AI inference limits
     MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "8"))
