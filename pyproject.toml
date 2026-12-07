@@ -1,4 +1,51 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agritech"
+version = "1.0.0"
+description = "AgriTech AI-powered Smart Agriculture, Market, and Farm Advisory Platform"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "Flask>=3.1.0,<4.0.0",
+  "click>=8.1.7,<9.0.0",
+  "Werkzeug>=3.1.0,<4.0.0",
+  "itsdangerous>=2.2.0,<3.0.0",
+  "Flask-SQLAlchemy>=3.1.1,<4.0.0",
+  "SQLAlchemy>=2.0.30,<3.0.0",
+  "Flask-Migrate>=4.0.7,<5.0.0",
+  "Flask-WTF>=1.2.1,<2.0.0",
+  "Flask-Limiter>=3.8.0,<5.0.0",
+  "PyMySQL>=1.1.0,<2.0.0",
+  "psycopg2-binary>=2.9.9,<3.0.0",
+  "argon2-cffi>=23.1.0,<26.0.0",
+  "email-validator>=2.1.0",
+  "python-dotenv>=1.0.1",
+  "cryptography>=42.0.0",
+  "requests>=2.32.0",
+  "pillow>=10.3.0",
+  "numpy>=1.26.0",
+  "google-genai>=1.0.0",
+  "gunicorn>=22.0.0",
+]
+
+[project.optional-dependencies]
+ml = [
+  "opencv-python>=4.9.0",
+  "ultralytics>=8.3.0",
+  "torch>=2.3.0",
+  "cleanvision>=0.3.7",
+  "ImageHash>=4.3.2",
+]
+dev = [
+  "pytest>=8.0.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
-

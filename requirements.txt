@@ -1,15 +1,3 @@
-Flask>=3.1.0,<4.0.0
-Flask-SQLAlchemy>=3.1.1,<4.0.0
-Flask-Migrate>=4.0.7,<5.0.0
-PyMySQL>=1.1.0,<2.0.0
-psycopg2-binary>=2.9.9,<3.0.0
-Flask-WTF>=1.2.1,<2.0.0
-Flask-Limiter>=3.8.0,<5.0.0
-argon2-cffi>=23.1.0,<26.0.0
-email-validator>=2.1.0
-python-dotenv>=1.0.1
-cryptography>=42.0.0
-requests>=2.32.0
-pillow>=10.3.0
-numpy>=1.26.0
-gunicorn>=22.0.0
+# Canonical runtime dependencies live in pyproject.toml ([project].dependencies)
+# so Vercel's uv builder and pip stay aligned without duplicate version lists.
+.
