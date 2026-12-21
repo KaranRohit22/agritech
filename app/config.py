@@ -19,7 +19,9 @@ def _resolve_database_uri() -> str:
     raw = (os.getenv("DATABASE_URL") or "").strip()
     if raw:
         if raw.startswith("postgres://"):
-            raw = raw.replace("postgres://", "postgresql://", 1)
+            raw = raw.replace("postgres://", "postgresql+psycopg2://", 1)
+        elif raw.startswith("postgresql://"):
+            raw = raw.replace("postgresql://", "postgresql+psycopg2://", 1)
         if ("supabase.co" in raw or "supabase.com" in raw) and "sslmode=" not in raw:
             sep = "&" if "?" in raw else "?"
             raw = f"{raw}{sep}sslmode=require"
@@ -30,7 +32,7 @@ def _resolve_database_uri() -> str:
 
 
 def _resolve_engine_options(db_uri: str) -> dict:
-    if IS_VERCEL and db_uri.startswith("postgresql://"):
+    if IS_VERCEL and db_uri.startswith("postgresql"):
         # Serverless functions should not hold idle QueuePool sockets against Supabase pooler limits.
         return {"poolclass": NullPool, "pool_pre_ping": True}
     return {"pool_pre_ping": True}
