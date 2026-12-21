@@ -22,6 +22,19 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+@admin_bp.route("")
+@admin_bp.route("/")
+def index():
+    return redirect(url_for("admin.dashboard"))
+
+
+@admin_bp.route("/login")
+def admin_login():
+    if getattr(g, "current_user", None) and g.current_user.role == "admin":
+        return redirect(url_for("admin.dashboard"))
+    return redirect(url_for("auth.login", next=url_for("admin.dashboard")))
+
+
 @admin_bp.route("/dashboard")
 @role_required("admin")
 def dashboard():

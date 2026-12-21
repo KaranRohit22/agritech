@@ -15,6 +15,12 @@ from app.services.notifications import create_notification
 buyer_bp = Blueprint("buyer", __name__, url_prefix="/buyer")
 
 
+@buyer_bp.route("")
+@buyer_bp.route("/")
+def index():
+    return redirect(url_for("buyer.dashboard"))
+
+
 @buyer_bp.route("/dashboard")
 @role_required("buyer")
 def dashboard():

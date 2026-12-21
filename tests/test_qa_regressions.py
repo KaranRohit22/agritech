@@ -264,3 +264,15 @@ def test_styled_413_error_handler(app, client):
     )
     assert r.status_code == 413
     assert b"AgriTech" in r.data
+
+
+def test_role_index_and_admin_login_routes_do_not_404(app, client):
+    for path in ("/admin", "/admin/", "/admin/login", "/farmer", "/farmer/", "/buyer", "/buyer/", "/shop", "/shop/"):
+        resp = client.get(path, follow_redirects=False)
+        assert resp.status_code == 302, f"Expected redirect on {path}, got {resp.status_code}"
+
+    create_user("admin", "admin_index@agritech.test")
+    login_as(client, "admin_index@agritech.test", "TestPass@123")
+    assert client.get("/admin", follow_redirects=True).status_code == 200
+    assert client.get("/admin/login", follow_redirects=False).headers["Location"].endswith("/admin/dashboard")
+

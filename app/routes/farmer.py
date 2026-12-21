@@ -64,6 +64,12 @@ def _csv_safe(value: object) -> object:
     return value
 
 
+@farmer_bp.route("")
+@farmer_bp.route("/")
+def index():
+    return redirect(url_for("farmer.dashboard"))
+
+
 @farmer_bp.route("/dashboard")
 @role_required("farmer")
 def dashboard():
