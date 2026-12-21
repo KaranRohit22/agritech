@@ -4,39 +4,91 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 {% endblock %}
 {% block content %}
-<h1 style="margin-top:0;">{{ t('weather.title') }}</h1>
-
-<form method="get" id="weather-form" class="card" style="margin-bottom:1rem;">
-  <input type="hidden" name="lat" id="w-lat">
-  <input type="hidden" name="lon" id="w-lon">
-  <div style="display:flex; gap:0.65rem; align-items:end; flex-wrap:wrap;">
-    <div class="form-group" style="margin:0; min-width:220px;">
-      <label>{{ t('weather.select_district') }}</label>
-      <input name="district" type="text" value="{{ selected_district }}">
-    </div>
-    <button type="submit" class="btn btn-primary">{{ t('common.filter') }}</button>
-    <button type="button" id="w-gps-btn" class="btn btn-outline">{{ t('shops.use_gps') }}</button>
+<div class="page-header">
+  <div>
+    <h1><i data-lucide="cloud-sun" class="icon" style="color:var(--accent);"></i> {{ t('weather.title') }}</h1>
+    <p>{{ t('weather.subtitle') }}</p>
   </div>
+</div>
+
+<form method="get" id="weather-form" class="card" style="margin-bottom:1.1rem;">
+  <input type="hidden" name="lat" id="w-lat" value="{{ lat }}">
+  <input type="hidden" name="lon" id="w-lon" value="{{ lon }}">
+  <input type="hidden" name="refresh" id="w-refresh" value="">
+  <div style="display:flex; gap:0.65rem; align-items:end; flex-wrap:wrap;">
+    <div class="form-group" style="margin:0; min-width:220px; flex:1;">
+      <label for="w-district">{{ t('weather.select_district') }}</label>
+      <input id="w-district" name="district" type="text" list="district-list" value="{{ selected_district }}" placeholder="{{ t('weather.district_placeholder') }}">
+      <datalist id="district-list">
+        {% for d in district_options %}
+          <option value="{{ d }}"></option>
+        {% endfor %}
+      </datalist>
+    </div>
+    <button type="submit" class="btn btn-primary" onclick="document.getElementById('w-lat').value='';document.getElementById('w-lon').value='';document.getElementById('w-refresh').value='';">
+      <i data-lucide="search" class="icon"></i> {{ t('common.filter') }}
+    </button>
+    <button type="button" id="w-gps-btn" class="btn btn-outline">
+      <i data-lucide="locate-fixed" class="icon"></i> {{ t('shops.use_gps') }}
+    </button>
+    <button type="submit" id="w-refresh-btn" class="btn btn-outline" onclick="document.getElementById('w-refresh').value='1';">
+      <i data-lucide="refresh-cw" class="icon"></i> {{ t('weather.refresh_btn') }}
+    </button>
+  </div>
+  <p id="w-gps-status" class="muted" style="margin:0.5rem 0 0; font-size:0.84rem; display:none;"></p>
 </form>
 
 {% if weather.available %}
-  <div class="grid grid-2" style="margin-bottom:1rem;">
+  <div class="grid grid-2" style="margin-bottom:1.1rem;">
     <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <h2 class="card-title" style="margin:0;">{{ t('dashboard.live_weather') }} — {{ weather.district }}</h2>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+        <h2 class="card-title" style="margin:0;">
+          <i data-lucide="{{ weather.condition_icon or 'cloud-sun' }}" class="icon" style="color:var(--accent);"></i>
+          {{ weather.district }}
+          {% if weather.is_gps %}<span class="badge badge-info">{{ t('weather.gps_detected') }}</span>{% endif %}
+        </h2>
         {% if weather.is_stale %}<span class="badge badge-warning">{{ t('dashboard.stale_badge') }}</span>{% endif %}
       </div>
-      <p style="font-size:2rem; font-weight:700; margin:0.5rem 0;">{{ weather.temperature_c }}°C</p>
-      <p class="muted" style="margin:0;">
-        {{ weather.condition }}<br>
-        {{ t('weather.humidity') }}: {{ weather.humidity_pct }}% • {{ t('weather.wind') }}: {{ weather.wind_kmh }} km/h • {{ t('weather.rain_prob') }}: {{ weather.precip_probability }}%<br>
-        {{ t('dashboard.source_label') }}: {{ weather.provider }}<br>
-        {{ t('dashboard.observed_label') }}: {{ weather.observed_at or weather.fetched_at_str }}
+
+      <div style="display:flex; align-items:baseline; gap:1rem; flex-wrap:wrap; margin:0.75rem 0;">
+        <span style="font-size:2.4rem; font-weight:800; line-height:1;">{{ weather.temperature_c }}°C</span>
+        <span style="font-size:1.05rem; font-weight:600; color:var(--accent);">{{ weather.condition }}</span>
+      </div>
+
+      <div class="grid grid-3" style="gap:0.6rem; margin:0.8rem 0;">
+        <div style="border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:0.6rem;">
+          <div class="muted" style="font-size:0.78rem;">{{ t('weather.feels_like') }}</div>
+          <strong>{{ weather.feels_like_c }}°C</strong>
+        </div>
+        <div style="border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:0.6rem;">
+          <div class="muted" style="font-size:0.78rem;">{{ t('weather.humidity') }}</div>
+          <strong>{{ weather.humidity_pct }}%</strong>
+        </div>
+        <div style="border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:0.6rem;">
+          <div class="muted" style="font-size:0.78rem;">{{ t('weather.rainfall') }}</div>
+          <strong>{{ weather.rainfall_mm }} mm</strong>
+        </div>
+        <div style="border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:0.6rem;">
+          <div class="muted" style="font-size:0.78rem;">{{ t('weather.wind') }}</div>
+          <strong>{{ weather.wind_kmh }} km/h</strong>
+        </div>
+        <div style="border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:0.6rem;">
+          <div class="muted" style="font-size:0.78rem;">{{ t('weather.rain_prob') }}</div>
+          <strong>{{ weather.precip_probability }}%</strong>
+        </div>
+        <div style="border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:0.6rem;">
+          <div class="muted" style="font-size:0.78rem;">{{ t('dashboard.source_label') }}</div>
+          <strong style="font-size:0.85rem;">{{ weather.provider }}</strong>
+        </div>
+      </div>
+
+      <p class="muted" style="margin:0; font-size:0.82rem;">
+        {{ t('weather.last_updated') }}: {{ weather.observed_at or weather.fetched_at_str }} ({{ weather.fetched_at_str }})
       </p>
     </div>
 
     <div class="card">
-      <h2 class="card-title">{{ t('weather.alerts_title') }}</h2>
+      <h2 class="card-title"><i data-lucide="shield-alert" class="icon" style="color:var(--accent);"></i> {{ t('weather.alerts_title') }}</h2>
       {% if alerts %}
         {% for a in alerts %}
           <div class="alert alert-{{ 'error' if a.severity == 'high' else a.severity }}" style="margin-bottom:0.55rem;">
@@ -44,34 +96,124 @@
           </div>
         {% endfor %}
       {% else %}
-        <p class="muted">{{ t('weather.no_alerts') }}</p>
+        <div class="empty-state"><p class="muted">{{ t('weather.no_alerts') }}</p></div>
       {% endif %}
     </div>
   </div>
 
   {% if weather.hourly_forecast %}
+    <div class="card" style="margin-bottom:1.1rem;">
+      <h2 class="card-title"><i data-lucide="clock" class="icon" style="color:var(--accent);"></i> {{ t('weather.forecast_chart') }}</h2>
+      <div style="height:260px; margin-bottom:1rem;"><canvas id="weatherChart"></canvas></div>
+      <div style="display:flex; gap:0.55rem; overflow-x:auto; padding-bottom:0.35rem;">
+        {% for slot in weather.hourly_forecast %}
+          <div style="min-width:86px; border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:0.55rem; text-align:center; flex-shrink:0;">
+            <div class="muted" style="font-size:0.78rem;">{{ slot.time }}</div>
+            <i data-lucide="{{ slot.condition_icon or 'cloud-sun' }}" class="icon" style="color:var(--accent); margin:0.25rem 0;"></i>
+            <div style="font-weight:700;">{{ slot.temp }}°C</div>
+            <div class="muted" style="font-size:0.74rem;">{{ slot.rain_prob }}%</div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+  {% if weather.daily_forecast %}
     <div class="card">
-      <h2 class="card-title">{{ t('weather.forecast_chart') }} ({{ weather.forecast_period }})</h2>
-      <div style="height:250px;"><canvas id="weatherChart"></canvas></div>
+      <h2 class="card-title"><i data-lucide="calendar-days" class="icon" style="color:var(--accent);"></i> {{ t('weather.forecast_7day') }}</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>{{ t('weather.day') }}</th>
+              <th>{{ t('weather.condition') }}</th>
+              <th>{{ t('weather.temp_min_max') }}</th>
+              <th>{{ t('weather.rain_prob') }}</th>
+              <th>{{ t('weather.rainfall') }}</th>
+              <th>{{ t('weather.wind') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for d in weather.daily_forecast %}
+              <tr>
+                <td><strong>{{ d.day_name }}</strong><br><span class="muted" style="font-size:0.8rem;">{{ d.date }}</span></td>
+                <td>
+                  <span style="display:inline-flex; align-items:center; gap:0.35rem;">
+                    <i data-lucide="{{ d.condition_icon or 'cloud-sun' }}" class="icon" style="color:var(--accent); width:16px; height:16px;"></i>
+                    {{ d.condition }}
+                  </span>
+                </td>
+                <td><strong>{{ d.temp_min }}°C</strong> – <strong>{{ d.temp_max }}°C</strong></td>
+                <td>{{ d.rain_prob }}%</td>
+                <td>{{ d.precip_sum }} mm</td>
+                <td>{{ d.wind_max or '-' }} km/h</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </div>
   {% endif %}
 {% else %}
-  <div class="card"><p class="muted">{{ t('dashboard.weather_unavailable') }}</p></div>
+  <div class="card">
+    <div class="alert alert-warning" style="margin:0;">
+      <strong>{{ t('dashboard.weather_unavailable') }}</strong>
+      {% if weather.error %}<br>{{ weather.error }}{% endif %}
+    </div>
+  </div>
 {% endif %}
 {% endblock %}
 {% block scripts %}
 <script>
 document.addEventListener("DOMContentLoaded", () => {
   const gpsBtn = document.getElementById("w-gps-btn");
-  if (gpsBtn && navigator.geolocation) {
-    gpsBtn.addEventListener("click", () => {
-      navigator.geolocation.getCurrentPosition((pos) => {
-        document.getElementById("w-lat").value = pos.coords.latitude.toFixed(4);
-        document.getElementById("w-lon").value = pos.coords.longitude.toFixed(4);
-        document.getElementById("weather-form").submit();
-      });
-    });
+  const gpsStatus = document.getElementById("w-gps-status");
+  const form = document.getElementById("weather-form");
+  const latInput = document.getElementById("w-lat");
+  const lonInput = document.getElementById("w-lon");
+  const distInput = document.getElementById("w-district");
+  const refreshInput = document.getElementById("w-refresh");
+
+  const showStatus = (msg) => {
+    if (!gpsStatus) return;
+    gpsStatus.textContent = msg;
+    gpsStatus.style.display = "block";
+  };
+
+  const requestLocation = (isAuto) => {
+    if (!navigator.geolocation) {
+      showStatus("{{ t('weather.gps_unavailable') }}");
+      return;
+    }
+    showStatus("{{ t('weather.gps_detecting') }}");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        sessionStorage.setItem("agritech_weather_gps_tried", "1");
+        latInput.value = pos.coords.latitude.toFixed(4);
+        lonInput.value = pos.coords.longitude.toFixed(4);
+        distInput.value = "";
+        refreshInput.value = "";
+        form.submit();
+      },
+      () => {
+        sessionStorage.setItem("agritech_weather_gps_tried", "1");
+        if (!isAuto) showStatus("{{ t('weather.gps_denied') }}");
+        else if (gpsStatus) gpsStatus.style.display = "none";
+      },
+      { timeout: 6000, maximumAge: 300000 }
+    );
+  };
+
+  if (gpsBtn) {
+    gpsBtn.addEventListener("click", () => requestLocation(false));
   }
+
+  // Attempt automatic browser GPS detection once per session when no explicit query is present.
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has("lat") && !params.has("district") && !sessionStorage.getItem("agritech_weather_gps_tried")) {
+    requestLocation(true);
+  }
+
   const ctx = document.getElementById("weatherChart");
   if (ctx && typeof Chart !== "undefined") {
     new Chart(ctx, {
@@ -79,14 +221,21 @@ document.addEventListener("DOMContentLoaded", () => {
       data: {
         labels: [{% for slot in weather.get('hourly_forecast', []) %}"{{ slot.time }}"{{ "," if not loop.last }}{% endfor %}],
         datasets: [
-          { label: "°C", data: [{% for slot in weather.get('hourly_forecast', []) %}{{ slot.temp }}{{ "," if not loop.last }}{% endfor %}], borderColor: "#15803d", tension: 0.3 },
-          { label: "Rain %", data: [{% for slot in weather.get('hourly_forecast', []) %}{{ slot.rain_prob }}{{ "," if not loop.last }}{% endfor %}], borderColor: "#0284c7", tension: 0.3 }
+          { label: "°C", data: [{% for slot in weather.get('hourly_forecast', []) %}{{ slot.temp }}{{ "," if not loop.last }}{% endfor %}], borderColor: "#15803d", backgroundColor: "rgba(21,128,61,0.12)", fill: true, tension: 0.3, yAxisID: "y" },
+          { label: "{{ t('weather.rain_prob') }} (%)", data: [{% for slot in weather.get('hourly_forecast', []) %}{{ slot.rain_prob }}{{ "," if not loop.last }}{% endfor %}], borderColor: "#0284c7", borderDash: [4, 4], tension: 0.3, yAxisID: "y1" }
         ]
       },
-      options: { responsive: true, maintainAspectRatio: false }
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        scales: {
+          y: { type: "linear", position: "left", title: { display: true, text: "°C" } },
+          y1: { type: "linear", position: "right", min: 0, max: 100, grid: { drawOnChartArea: false }, title: { display: true, text: "%" } }
+        }
+      }
     });
   }
 });
 </script>
 {% endblock %}
-

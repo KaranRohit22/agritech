@@ -5,11 +5,20 @@ from __future__ import annotations
 import math
 from datetime import datetime, timezone
 
-from flask import Blueprint, current_app, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 
-from app.adapters.mandi_adapter import get_mandi_price_history, get_mandi_prices, sync_mandi_prices_if_configured
+from app.adapters.mandi_adapter import (
+    get_mandi_detail,
+    get_mandi_filter_options,
+    get_mandi_price_history,
+    get_mandi_prices,
+    get_nearby_mandis,
+    is_record_outdated,
+    sync_mandi_prices_with_status,
+)
+from app.adapters.weather_adapter import resolve_district_coords
 from app.auth.decorators import login_required
-from app.extensions import db
+from app.extensions import db, limiter
 from app.i18n import translate
 from app.models.marketplace import BuyerOffer, Enquiry, EnquiryMessage, ShopProduct
 from app.models.system import ContentReport
@@ -81,11 +90,35 @@ def home():
 
 @public_bp.route("/market")
 def market():
-    """Government mandi prices, price history, and approved local buyer purchase offers."""
+    """Government mandi prices, nearby APMC mandis, price history, and approved buyer purchase offers."""
+    state = (request.args.get("state") or "").strip()
     district = (request.args.get("district") or "").strip()
+    mandi_query = (request.args.get("mandi") or "").strip()
     commodity = (request.args.get("commodity") or "").strip()
     q_text = (request.args.get("q") or "").strip()
     page = max(1, request.args.get("page", 1, type=int))
+    force_refresh = request.args.get("refresh") == "1"
+
+    lat = request.args.get("lat", type=float)
+    lon = request.args.get("lon", type=float)
+    has_gps = lat is not None and lon is not None and -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0
+    user_lat = lat if has_gps else None
+    user_lon = lon if has_gps else None
+    location_source = "gps" if has_gps else None
+    if not has_gps and district:
+        d_coords = resolve_district_coords(district)
+        if d_coords:
+            user_lat, user_lon = d_coords
+            location_source = "district"
+    elif not has_gps and g.current_user:
+        if g.current_user.latitude is not None and g.current_user.longitude is not None:
+            user_lat, user_lon = g.current_user.latitude, g.current_user.longitude
+            location_source = "profile"
+        elif g.current_user.district:
+            d_coords = resolve_district_coords(g.current_user.district)
+            if d_coords:
+                user_lat, user_lon = d_coords
+                location_source = "profile_district"
 
     now = _utcnow()
     expired_rows = BuyerOffer.query.filter(
@@ -97,21 +130,43 @@ def market():
             row.status = "expired"
         db.session.commit()
 
-    sync_mandi_prices_if_configured(
-        current_app.config.get("MANDI_API_KEY", ""),
+    sync_status = sync_mandi_prices_with_status(
+        api_key=current_app.config.get("MANDI_API_KEY", ""),
+        state=state or "Gujarat",
+        district=district or None,
+        commodity=commodity or None,
         ttl_minutes=current_app.config.get("MANDI_CACHE_TTL_MINUTES", 360),
+        force_refresh=force_refresh,
     )
 
     mandi_prices = get_mandi_prices(
+        state=state or None,
         district=district or None,
         commodity=commodity or q_text or None,
+        market_name=mandi_query or None,
         include_demo=False,
     )
+    mandi_outdated_ids = {m.id for m in mandi_prices if is_record_outdated(m.price_date, m.fetched_at)}
+
     price_history = get_mandi_price_history(
         commodity=commodity or q_text or None,
         district=district or None,
+        market_name=mandi_query or None,
         include_demo=False,
     )
+
+    nearby_mandis = get_nearby_mandis(
+        user_lat=user_lat,
+        user_lon=user_lon,
+        state=state or None,
+        district=district or None,
+        commodity=commodity or None,
+        mandi_query=mandi_query or None,
+        q_text=q_text or None,
+        include_demo=False,
+        max_results=12,
+    )
+    filter_options = get_mandi_filter_options()
 
     offer_q = (
         db.session.query(BuyerOffer, User, BuyerProfile)
@@ -153,13 +208,104 @@ def market():
     return render_template(
         "public/market.html",
         mandi_prices=mandi_prices,
+        mandi_outdated_ids=mandi_outdated_ids,
+        nearby_mandis=nearby_mandis,
+        filter_options=filter_options,
+        sync_status=sync_status,
         price_history=price_history,
         buyer_offers=buyer_offers,
+        state=state,
         district=district,
+        mandi_query=mandi_query,
         commodity=commodity,
         q_text=q_text,
         page=page,
         total_pages=total_pages,
+        has_gps=has_gps,
+        has_location=(user_lat is not None and user_lon is not None),
+        location_source=location_source,
+        lat=round(lat, 4) if has_gps else "",
+        lon=round(lon, 4) if has_gps else "",
+    )
+
+
+@public_bp.route("/market/mandi/<slug>")
+def mandi_detail(slug: str):
+    """Individual verified APMC mandi details with distance, live/cached prices, and history chart."""
+    lat = request.args.get("lat", type=float)
+    lon = request.args.get("lon", type=float)
+    has_gps = lat is not None and lon is not None and -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0
+    user_lat = lat if has_gps else None
+    user_lon = lon if has_gps else None
+    if not has_gps and g.current_user:
+        if g.current_user.latitude is not None and g.current_user.longitude is not None:
+            user_lat, user_lon = g.current_user.latitude, g.current_user.longitude
+        elif g.current_user.district:
+            d_coords = resolve_district_coords(g.current_user.district)
+            if d_coords:
+                user_lat, user_lon = d_coords
+
+    detail = get_mandi_detail(slug, user_lat=user_lat, user_lon=user_lon, include_demo=False)
+    if detail is None:
+        abort(404)
+
+    sync_status = sync_mandi_prices_with_status(
+        api_key=current_app.config.get("MANDI_API_KEY", ""),
+        state=detail["state"],
+        district=detail["district"],
+        ttl_minutes=current_app.config.get("MANDI_CACHE_TTL_MINUTES", 360),
+    )
+    if sync_status.get("synced"):
+        detail = get_mandi_detail(slug, user_lat=user_lat, user_lon=user_lon, include_demo=False) or detail
+
+    return render_template("public/mandi_detail.html", mandi=detail, sync_status=sync_status)
+
+
+@public_bp.route("/api/mandis/nearby")
+@limiter.limit("30 per minute")
+def nearby_mandis_api():
+    """Public JSON endpoint for nearby APMC mandis and official AGMARKNET prices (no secrets exposed)."""
+    state = (request.args.get("state") or "").strip() or None
+    district = (request.args.get("district") or "").strip() or None
+    commodity = (request.args.get("commodity") or "").strip() or None
+    mandi_query = (request.args.get("mandi") or "").strip() or None
+    q_text = (request.args.get("q") or "").strip() or None
+    lat = request.args.get("lat", type=float)
+    lon = request.args.get("lon", type=float)
+    has_gps = lat is not None and lon is not None and -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0
+
+    user_lat = lat if has_gps else None
+    user_lon = lon if has_gps else None
+    if not has_gps and district:
+        d_coords = resolve_district_coords(district)
+        if d_coords:
+            user_lat, user_lon = d_coords
+
+    sync_status = sync_mandi_prices_with_status(
+        api_key=current_app.config.get("MANDI_API_KEY", ""),
+        state=state or "Gujarat",
+        district=district,
+        commodity=commodity,
+        ttl_minutes=current_app.config.get("MANDI_CACHE_TTL_MINUTES", 360),
+        force_refresh=(request.args.get("refresh") == "1"),
+    )
+    mandis = get_nearby_mandis(
+        user_lat=user_lat,
+        user_lon=user_lon,
+        state=state,
+        district=district,
+        commodity=commodity,
+        mandi_query=mandi_query,
+        q_text=q_text,
+        include_demo=False,
+        max_results=20,
+    )
+    return jsonify(
+        {
+            "mandis": mandis,
+            "has_location": user_lat is not None and user_lon is not None,
+            "sync_status": sync_status,
+        }
     )
 
 

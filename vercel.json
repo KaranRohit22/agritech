@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "wsgi.py": {
-      "includeFiles": "{app/templates/**,app/static/**,app/i18n/**}"
+      "includeFiles": "{app/templates/**,app/static/**,app/i18n/**,app/data/**}"
     }
   }
 }

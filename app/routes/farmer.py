@@ -14,6 +14,7 @@ from flask import (
     current_app,
     flash,
     g,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -22,8 +23,8 @@ from flask import (
     url_for,
 )
 
-from app.adapters.mandi_adapter import get_mandi_prices
-from app.adapters.weather_adapter import get_weather_for_district
+from app.adapters.mandi_adapter import get_mandi_prices, get_nearby_mandis
+from app.adapters.weather_adapter import DISTRICT_COORDS, get_weather_for_district, resolve_district_coords
 from app.auth.decorators import role_required
 from app.extensions import db, limiter
 from app.i18n import get_current_language, localized_field, translate
@@ -82,6 +83,9 @@ def dashboard():
         ttl_minutes=current_app.config["WEATHER_CACHE_TTL_MINUTES"],
         api_key=current_app.config.get("OPENWEATHER_API_KEY", ""),
         demo_mode=False,
+        lat=user.latitude,
+        lon=user.longitude,
+        lang=lang,
     )
     active_crops = FarmCrop.query.filter_by(farmer_id=user.id, status="active").order_by(FarmCrop.updated_at.desc()).all()
     recent_scans = DiseaseAnalysis.query.filter_by(user_id=user.id).order_by(DiseaseAnalysis.created_at.desc()).limit(5).all()
@@ -91,6 +95,19 @@ def dashboard():
     mandi_highlights = get_mandi_prices(district=user.district, include_demo=False)[:4]
     if not mandi_highlights:
         mandi_highlights = get_mandi_prices(include_demo=False)[:4]
+
+    farmer_lat, farmer_lon = (user.latitude, user.longitude) if (user.latitude is not None and user.longitude is not None) else (None, None)
+    if farmer_lat is None or farmer_lon is None:
+        d_coords = resolve_district_coords(user.district)
+        if d_coords:
+            farmer_lat, farmer_lon = d_coords
+    nearby_mandis = get_nearby_mandis(
+        user_lat=farmer_lat,
+        user_lon=farmer_lon,
+        district=None if (farmer_lat is not None and farmer_lon is not None) else user.district,
+        include_demo=False,
+        max_results=4,
+    )
 
     recent_offers = (
         BuyerOffer.query.filter_by(is_demo=False, status="active", verification_status="approved")
@@ -108,6 +125,8 @@ def dashboard():
         recent_scans=recent_scans,
         risk=risk,
         mandi_highlights=mandi_highlights,
+        nearby_mandis=nearby_mandis,
+        has_mandi_coords=(farmer_lat is not None and farmer_lon is not None),
         recent_offers=recent_offers,
         unread_notifs=unread_notifs,
     )
@@ -310,29 +329,68 @@ def risk_warnings():
 @farmer_bp.route("/weather")
 @role_required("farmer")
 def weather_view():
-    """Dedicated Weather & Alerts screen (#13-#16)."""
+    """Dedicated Weather, 24h/7-Day Forecast & Farming Alerts screen (#13-#16)."""
     user = g.current_user
     lang = get_current_language()
-    selected_district = (request.args.get("district") or user.district or "Anand").strip()
+    raw_district = (request.args.get("district") or "").strip()
     lat = request.args.get("lat", type=float)
     lon = request.args.get("lon", type=float)
+    has_gps = lat is not None and lon is not None and -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0
+    selected_district = raw_district or ("" if has_gps else (user.district or "Anand"))
+    force_refresh = request.args.get("refresh") == "1"
 
     weather = get_weather_for_district(
-        district=selected_district,
+        district=selected_district or None,
         provider_name=current_app.config["WEATHER_PROVIDER"],
         ttl_minutes=current_app.config["WEATHER_CACHE_TTL_MINUTES"],
         api_key=current_app.config.get("OPENWEATHER_API_KEY", ""),
         demo_mode=False,
-        lat=lat,
-        lon=lon,
+        lat=lat if has_gps else None,
+        lon=lon if has_gps else None,
+        lang=lang,
+        force_refresh=force_refresh,
     )
     alerts = evaluate_weather_alerts(weather, lang=lang)
+    district_options = sorted({name.title() for name in DISTRICT_COORDS.keys()})
     return render_template(
         "farmer/weather.html",
         weather=weather,
         alerts=alerts,
-        selected_district=selected_district,
+        selected_district=selected_district or weather.get("district", ""),
+        district_options=district_options,
+        has_gps=has_gps,
+        lat=round(lat, 4) if has_gps else "",
+        lon=round(lon, 4) if has_gps else "",
     )
+
+
+@farmer_bp.route("/api/weather")
+@role_required("farmer")
+@limiter.limit("30 per minute")
+def weather_api():
+    """Secure backend JSON API returning live Open-Meteo weather + alerts without exposing secrets."""
+    user = g.current_user
+    lang = get_current_language()
+    raw_district = (request.args.get("district") or "").strip()
+    lat = request.args.get("lat", type=float)
+    lon = request.args.get("lon", type=float)
+    has_gps = lat is not None and lon is not None and -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0
+    force_refresh = request.args.get("refresh") == "1"
+
+    weather = get_weather_for_district(
+        district=raw_district or (None if has_gps else (user.district or "Anand")),
+        provider_name=current_app.config["WEATHER_PROVIDER"],
+        ttl_minutes=current_app.config["WEATHER_CACHE_TTL_MINUTES"],
+        api_key=current_app.config.get("OPENWEATHER_API_KEY", ""),
+        demo_mode=False,
+        lat=lat if has_gps else None,
+        lon=lon if has_gps else None,
+        lang=lang,
+        force_refresh=force_refresh,
+    )
+    alerts = evaluate_weather_alerts(weather, lang=lang)
+    status_code = 200 if weather.get("available") else 503
+    return jsonify({"weather": weather, "alerts": alerts}), status_code
 
 
 @farmer_bp.route("/uploads/<path:filename>")

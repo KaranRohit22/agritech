@@ -11,26 +11,127 @@
   </div>
 </div>
 
-<form method="get" class="card" style="margin-bottom:1.1rem;">
+<form method="get" id="market-form" class="card" style="margin-bottom:1.1rem;">
+  <input type="hidden" name="lat" id="m-lat" value="{{ lat }}">
+  <input type="hidden" name="lon" id="m-lon" value="{{ lon }}">
+  <input type="hidden" name="refresh" id="m-refresh" value="">
   <div class="grid grid-4" style="align-items:end;">
     <div class="form-group" style="margin:0;">
       <label for="q">{{ t('common.search') }}</label>
       <input id="q" name="q" type="text" value="{{ q_text }}" placeholder="Wheat / Anand / Traders">
     </div>
     <div class="form-group" style="margin:0;">
-      <label for="district">{{ t('auth.district') }}</label>
-      <input id="district" name="district" type="text" value="{{ district }}">
+      <label for="state">{{ t('market.state') }}</label>
+      <select id="state" name="state">
+        <option value="">{{ t('market.all_states') }}</option>
+        {% for s in filter_options.states %}
+          <option value="{{ s }}" {% if state == s %}selected{% endif %}>{{ s }}</option>
+        {% endfor %}
+      </select>
     </div>
     <div class="form-group" style="margin:0;">
-      <label for="commodity">{{ t('market.commodity') }}</label>
-      <input id="commodity" name="commodity" type="text" value="{{ commodity }}">
+      <label for="district">{{ t('auth.district') }}</label>
+      <input id="district" name="district" type="text" list="mandi-district-list" value="{{ district }}" placeholder="{{ t('weather.district_placeholder') }}">
+      <datalist id="mandi-district-list">
+        {% for d in filter_options.districts %}
+          <option value="{{ d }}"></option>
+        {% endfor %}
+      </datalist>
     </div>
-    <div style="display:flex; gap:0.5rem;">
-      <button type="submit" class="btn btn-primary"><i data-lucide="search" class="icon"></i> {{ t('common.filter') }}</button>
-      <a href="{{ url_for('public.market') }}" class="btn btn-outline">{{ t('common.reset') }}</a>
+    <div class="form-group" style="margin:0;">
+      <label for="mandi">{{ t('market.market_name') }}</label>
+      <input id="mandi" name="mandi" type="text" list="mandi-name-list" value="{{ mandi_query }}" placeholder="Anand / Unjha / Gondal">
+      <datalist id="mandi-name-list">
+        {% for mn in filter_options.mandis %}
+          <option value="{{ mn }}"></option>
+        {% endfor %}
+      </datalist>
     </div>
   </div>
+  <div style="display:flex; gap:0.55rem; align-items:end; flex-wrap:wrap; margin-top:0.75rem;">
+    <div class="form-group" style="margin:0; min-width:200px; flex:1;">
+      <label for="commodity">{{ t('market.commodity') }}</label>
+      <input id="commodity" name="commodity" type="text" value="{{ commodity }}" placeholder="Cotton / Wheat / Tomato">
+    </div>
+    <button type="submit" class="btn btn-primary" onclick="document.getElementById('m-refresh').value='';"><i data-lucide="search" class="icon"></i> {{ t('common.filter') }}</button>
+    <button type="button" id="m-gps-btn" class="btn btn-outline"><i data-lucide="locate-fixed" class="icon"></i> {{ t('shops.use_gps') }}</button>
+    <button type="submit" class="btn btn-outline" onclick="document.getElementById('m-refresh').value='1';"><i data-lucide="refresh-cw" class="icon"></i> {{ t('weather.refresh_btn') }}</button>
+    <a href="{{ url_for('public.market') }}" class="btn btn-outline">{{ t('common.reset') }}</a>
+  </div>
+  <p id="m-gps-status" class="muted" style="margin:0.45rem 0 0; font-size:0.82rem; display:none;"></p>
 </form>
+
+{% if sync_status and not sync_status.configured %}
+  <div class="alert alert-info" style="margin-bottom:1.1rem;">
+    <strong>{{ t('market.api_not_configured_title') }}</strong> — {{ t('market.api_not_configured_desc') }}
+  </div>
+{% elif sync_status and sync_status.error %}
+  <div class="alert alert-warning" style="margin-bottom:1.1rem;">
+    {{ sync_status.error }}
+    {% if sync_status.last_fetched %}<br><span class="muted">{{ t('weather.last_updated') }}: {{ sync_status.last_fetched }}</span>{% endif %}
+  </div>
+{% elif sync_status and sync_status.is_stale %}
+  <div class="alert alert-warning" style="margin-bottom:1.1rem;">
+    <strong>{{ t('market.outdated_badge') }}</strong> — {{ t('weather.last_updated') }}: {{ sync_status.last_fetched }}
+  </div>
+{% endif %}
+
+<!-- Nearby Verified APMC Mandis -->
+<div class="card" style="margin-bottom:1.1rem;">
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.75rem;">
+    <h2 class="card-title" style="margin:0;">
+      <i data-lucide="map-pin" class="icon" style="color:var(--accent);"></i> {{ t('market.nearby_mandis_title') }}
+    </h2>
+    {% if has_location %}
+      <span class="badge badge-info">
+        {% if location_source == 'gps' %}{{ t('weather.gps_detected') }}{% else %}{{ t('market.sorted_by_district') }}{% endif %}
+      </span>
+    {% else %}
+      <span class="muted" style="font-size:0.82rem;">{{ t('market.location_hint') }}</span>
+    {% endif %}
+  </div>
+
+  {% if nearby_mandis %}
+    <div class="grid grid-3" style="gap:0.85rem;">
+      {% for m in nearby_mandis %}
+        <div style="border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:0.9rem; display:flex; flex-direction:column; justify-content:space-between;">
+          <div>
+            <div style="display:flex; justify-content:space-between; gap:0.4rem; align-items:flex-start;">
+              <strong>{{ m.market_name }}</strong>
+              {% if m.distance_km is not none %}
+                <span class="badge badge-success">{{ m.distance_km }} km</span>
+              {% endif %}
+            </div>
+            <p class="muted" style="margin:0.25rem 0 0.55rem; font-size:0.84rem;">
+              {{ m.district }}, {{ m.state }}
+              {% if m.has_outdated %} • <span class="badge badge-warning">{{ t('market.outdated_badge') }}</span>{% endif %}
+            </p>
+            {% if m.prices %}
+              {% for p in m.prices[:3] %}
+                <div style="display:flex; justify-content:space-between; gap:0.4rem; font-size:0.86rem; padding:0.22rem 0; border-top:1px dashed var(--border-color);">
+                  <span>{{ p.commodity }}</span>
+                  <strong>{{ p.modal_price }} {{ p.unit }}</strong>
+                </div>
+              {% endfor %}
+              <div class="muted" style="font-size:0.76rem; margin-top:0.3rem;">
+                {{ m.latest_price_date }} • {{ m.prices[0].source }}
+              </div>
+            {% else %}
+              <p class="muted" style="font-size:0.82rem; margin:0.35rem 0;">{{ t('market.no_live_prices_for_mandi') }}</p>
+            {% endif %}
+          </div>
+          <div style="margin-top:0.65rem;">
+            <a class="btn btn-outline btn-sm" href="{{ url_for('public.mandi_detail', slug=m.slug, lat=lat if has_gps else None, lon=lon if has_gps else None) }}">
+              {{ t('market.view_mandi') }}
+            </a>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state"><p class="muted">{{ t('dashboard.no_data') }}</p></div>
+  {% endif %}
+</div>
 
 {% if mandi_prices or price_history %}
 <div class="grid grid-2" style="margin-bottom:1.1rem;">
@@ -71,12 +172,13 @@
             {% for m in mandi_prices %}
               <tr>
                 <td><strong>{{ m.commodity }}</strong>{% if m.variety %}<br><span class="muted">{{ m.variety }}</span>{% endif %}</td>
-                <td>{{ m.market_name }}<br><span class="muted">{{ m.district }}</span></td>
+                <td>{{ m.market_name }}<br><span class="muted">{{ m.district }}, {{ m.state }}</span></td>
                 <td>{{ m.min_price or '-' }} – {{ m.max_price or '-' }}</td>
                 <td><strong>{{ m.modal_price }} {{ m.unit }}</strong></td>
                 <td>
                   {{ m.source }}<br>
                   <span class="muted">{{ m.price_date }} ({{ m.update_frequency }})</span>
+                  {% if m.id in mandi_outdated_ids %}<br><span class="badge badge-warning">{{ t('market.outdated_badge') }}</span>{% endif %}
                 </td>
               </tr>
             {% endfor %}
@@ -124,11 +226,11 @@
       {% if total_pages > 1 %}
         <div class="pagination">
           {% if page > 1 %}
-            <a class="btn btn-outline btn-sm" href="{{ url_for('public.market', district=district, commodity=commodity, q=q_text, page=page-1) }}">{{ t('common.prev') }}</a>
+            <a class="btn btn-outline btn-sm" href="{{ url_for('public.market', state=state, district=district, mandi=mandi_query, commodity=commodity, q=q_text, lat=lat if has_gps else None, lon=lon if has_gps else None, page=page-1) }}">{{ t('common.prev') }}</a>
           {% endif %}
           <span class="muted">{{ t('common.page_info', page=page, pages=total_pages) }}</span>
           {% if page < total_pages %}
-            <a class="btn btn-outline btn-sm" href="{{ url_for('public.market', district=district, commodity=commodity, q=q_text, page=page+1) }}">{{ t('common.next') }}</a>
+            <a class="btn btn-outline btn-sm" href="{{ url_for('public.market', state=state, district=district, mandi=mandi_query, commodity=commodity, q=q_text, lat=lat if has_gps else None, lon=lon if has_gps else None, page=page+1) }}">{{ t('common.next') }}</a>
           {% endif %}
         </div>
       {% endif %}
@@ -141,6 +243,30 @@
 {% block scripts %}
 <script>
 document.addEventListener("DOMContentLoaded", () => {
+  const gpsBtn = document.getElementById("m-gps-btn");
+  const gpsStatus = document.getElementById("m-gps-status");
+  if (gpsBtn) {
+    gpsBtn.addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        if (gpsStatus) { gpsStatus.textContent = "{{ t('weather.gps_unavailable') }}"; gpsStatus.style.display = "block"; }
+        return;
+      }
+      if (gpsStatus) { gpsStatus.textContent = "{{ t('weather.gps_detecting') }}"; gpsStatus.style.display = "block"; }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          document.getElementById("m-lat").value = pos.coords.latitude.toFixed(4);
+          document.getElementById("m-lon").value = pos.coords.longitude.toFixed(4);
+          document.getElementById("m-refresh").value = "";
+          document.getElementById("market-form").submit();
+        },
+        () => {
+          if (gpsStatus) { gpsStatus.textContent = "{{ t('weather.gps_denied') }}"; gpsStatus.style.display = "block"; }
+        },
+        { timeout: 6000, maximumAge: 300000 }
+      );
+    });
+  }
+
   if (typeof Chart === "undefined") return;
   const mandiCtx = document.getElementById("mandiChart");
   if (mandiCtx) {
