@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from dotenv import load_dotenv
 from sqlalchemy.pool import NullPool
@@ -16,15 +17,24 @@ IS_VERCEL = bool(os.getenv("VERCEL"))
 
 
 def _resolve_database_uri() -> str:
-    raw = (os.getenv("DATABASE_URL") or "").strip()
+    raw = (
+        os.getenv("DATABASE_URL")
+        or os.getenv("POSTGRES_URL")
+        or os.getenv("STORAGE_POSTGRES_URL")
+        or os.getenv("POSTGRES_URL_NON_POOLING")
+        or ""
+    ).strip()
     if raw:
         if raw.startswith("postgres://"):
             raw = raw.replace("postgres://", "postgresql+psycopg2://", 1)
         elif raw.startswith("postgresql://"):
             raw = raw.replace("postgresql://", "postgresql+psycopg2://", 1)
-        if ("supabase.co" in raw or "supabase.com" in raw) and "sslmode=" not in raw:
-            sep = "&" if "?" in raw else "?"
-            raw = f"{raw}{sep}sslmode=require"
+        if raw.startswith("postgresql+psycopg2://"):
+            parsed = urlparse(raw)
+            filtered_q = [(k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True) if k not in {"pgbouncer", "supa"}]
+            if ("supabase.co" in raw or "supabase.com" in raw) and not any(k == "sslmode" for k, _ in filtered_q):
+                filtered_q.append(("sslmode", "require"))
+            raw = urlunparse(parsed._replace(query=urlencode(filtered_q)))
         return raw
     if IS_VERCEL:
         return "sqlite:////tmp/agritech.db"
