@@ -1,79 +1,233 @@
 {% extends "base.html" %}
-{% block title %}{{ t('nav.shop_products') }}{% endblock %}
+{% block title %}{{ t('nav.products') }} — {{ t('app.name') }}{% endblock %}
 {% block content %}
-<h1 style="margin-top:0;">{{ t('nav.shop_products') }}</h1>
-<div class="card" style="margin-bottom:1rem;">
-  <h2 class="card-title">{{ t('shops.add_product') }}</h2>
-  <p class="muted">{{ t('auth.instant_activation_note') }}</p>
-  <form method="post">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="grid grid-3">
-      <div class="form-group">
-        <label>{{ t('shops.category') }} *</label>
-        <select name="category" required>
-          <option value="seeds">{{ t('shops.seeds') }} (બિયારણ)</option>
-          <option value="fertilizers">{{ t('shops.fertilizers') }} (ખાતર)</option>
-          <option value="crop_care">{{ t('shops.crop_care') }} (દવાઓ)</option>
-        </select>
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
+  <h1 class="page-title" style="margin-bottom:0;">{{ t('shops.manage_inventory') }}</h1>
+  <a href="{{ url_for('shop.download_csv_template') }}" class="btn btn-outline btn-sm">{{ t('shops.download_csv_template') }}</a>
+</div>
+
+{% if low_stock_products %}
+  <div class="alert alert-warning" style="margin-bottom:1rem;">
+    <strong>{{ t('shops.low_stock_alerts') }} ({{ low_stock_products|length }}):</strong>
+    {% for lp in low_stock_products[:5] %}
+      <span class="badge badge-warning" style="margin-left:0.35rem;">{{ lp.product_name }} ({{ '%.0f'|format(lp.inventory.quantity) }} {{ lp.inventory.unit }})</span>
+    {% endfor %}
+  </div>
+{% endif %}
+
+<div class="grid grid-2" style="margin-bottom:1.25rem; align-items:start;">
+  <div class="card">
+    <h2 class="card-title">{{ t('shops.add_product') }}</h2>
+    <form method="post" class="grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="grid grid-2">
+        <div class="form-group">
+          <label>{{ t('shops.category') }}</label>
+          <select name="category" required>
+            {% for cat in categories %}
+              <option value="{{ cat }}">{{ t('shops.' + cat) }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>{{ t('shops.product_name') }}</label>
+          <input name="product_name" type="text" required>
+        </div>
       </div>
-      <div class="form-group"><label>{{ t('shops.product_name') }} *</label><input name="product_name" type="text" required></div>
-      <div class="form-group"><label>{{ t('shops.brand') }}</label><input name="brand" type="text"></div>
-      <div class="form-group"><label>{{ t('shops.pack_size') }} *</label><input name="pack_size" type="text" required></div>
-      <div class="form-group"><label>{{ t('shops.unit') }} *</label><input name="unit" type="text" value="pack" required></div>
-      <div class="form-group"><label>{{ t('shops.price_inr') }} *</label><input name="price" type="number" step="0.5" min="1" required></div>
-      <div class="form-group">
-        <label>{{ t('shops.availability') }}</label>
-        <select name="availability_status">
-          <option value="in_stock">{{ t('shops.in_stock') }}</option>
-          <option value="limited">{{ t('shops.limited') }}</option>
-          <option value="out_of_stock">{{ t('shops.out_of_stock') }}</option>
-        </select>
+      <div class="grid grid-2">
+        <div class="form-group">
+          <label>{{ t('shops.brand') }}</label>
+          <input name="brand" type="text" placeholder="IFFCO / Bayer / Mahyco">
+        </div>
+        <div class="form-group">
+          <label>{{ t('shops.pack_size') }}</label>
+          <input name="pack_size" type="text" required placeholder="450 g / 50 kg / 1 L">
+        </div>
       </div>
+      <div class="grid grid-3">
+        <div class="form-group">
+          <label>{{ t('shops.selling_price') }} (INR)</label>
+          <input name="price" type="number" step="0.01" min="1" required>
+        </div>
+        <div class="form-group">
+          <label>{{ t('shops.stock_quantity') }}</label>
+          <input name="quantity" type="number" step="0.5" min="0" value="10" required>
+        </div>
+        <div class="form-group">
+          <label>{{ t('shops.unit') }}</label>
+          <input name="unit" type="text" value="pack" required>
+        </div>
+      </div>
+      <div class="grid grid-2">
+        <div class="form-group">
+          <label>{{ t('shops.low_stock_threshold') }}</label>
+          <input name="low_stock_threshold" type="number" step="0.5" min="0" value="5">
+        </div>
+        <div class="form-group">
+          <label>{{ t('shops.stock_status') }}</label>
+          <select name="availability_status">
+            <option value="in_stock">{{ t('shops.in_stock') }}</option>
+            <option value="limited">{{ t('shops.limited') }}</option>
+            <option value="out_of_stock">{{ t('shops.out_of_stock') }}</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>{{ t('shops.crop_use_notes') }}</label>
+        <input name="crop_use_notes" type="text" placeholder="Suitable crops / application stage">
+      </div>
+      <div>
+        <button type="submit" class="btn btn-primary">{{ t('shops.add_product') }}</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="grid" style="align-content:start;">
+    <div class="card">
+      <h2 class="card-title">{{ t('shops.csv_upload_title') }}</h2>
+      <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:0.75rem;">{{ t('shops.csv_upload_desc') }}</p>
+      <form method="post" action="{{ url_for('shop.import_csv') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-group">
+          <input type="file" name="csv_file" accept=".csv,text/csv" required>
+        </div>
+        <button type="submit" class="btn btn-outline">{{ t('shops.upload_csv_btn') }}</button>
+      </form>
     </div>
-    <div class="form-group"><label>{{ t('shops.crop_use_notes') }}</label><textarea name="crop_use_notes" rows="2"></textarea></div>
-    <button type="submit" class="btn btn-primary">{{ t('common.submit') }}</button>
-  </form>
+
+    <div class="card">
+      <h2 class="card-title">{{ t('shops.pos_sync_title') }}</h2>
+      <p style="font-size:0.84rem; color:var(--text-muted); margin-bottom:0.5rem;">{{ t('shops.pos_sync_desc') }}</p>
+      <div style="font-size:0.78rem; background:var(--bg-secondary); padding:0.55rem; border-radius:6px; overflow-x:auto; margin-bottom:0.45rem;">
+        <code>POST {{ url_for('shop.pos_sync', _external=True) }}</code>
+      </div>
+      <details>
+        <summary style="cursor:pointer; font-size:0.82rem; color:var(--accent-primary);">{{ t('shops.show_pos_token') }}</summary>
+        <div style="margin-top:0.45rem; font-size:0.75rem; word-break:break-all; background:var(--bg-secondary); padding:0.5rem; border-radius:6px;">
+          <code>X-POS-Token: {{ pos_token }}</code>
+        </div>
+      </details>
+    </div>
+  </div>
 </div>
 
 <div class="card">
-  <h2 class="card-title">{{ t('shops.your_products') }}</h2>
-  {% if products %}
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>{{ t('shops.product_name') }}</th><th>{{ t('shops.category') }}</th><th>{{ t('shops.pack_size') }}</th><th>{{ t('shops.price_inr') }} / {{ t('shops.availability') }}</th><th>{{ t('status.pending_verification') }}</th><th>{{ t('common.delete') }}</th></tr></thead>
-        <tbody>
-          {% for p in products %}
-            <tr>
-              <td><strong>{{ p.product_name }}</strong>{% if p.brand %}<br><span class="muted">{{ p.brand }}</span>{% endif %}</td>
-              <td>{{ t('shops.' + p.category) }}</td>
-              <td>{{ p.pack_size }} ({{ p.unit }})</td>
-              <td>
-                <form method="post" action="{{ url_for('shop.update_stock', product_id=p.id) }}" style="display:flex; gap:0.35rem; align-items:center; flex-wrap:wrap; margin:0;">
+  <h2 class="card-title">{{ t('shops.inventory_overview') }} ({{ products|length }})</h2>
+  <div style="overflow-x:auto;">
+    <table style="width:100%; border-collapse:collapse; font-size:0.9rem;">
+      <thead>
+        <tr style="text-align:left; border-bottom:1px solid var(--border-color);">
+          <th style="padding:0.55rem;">{{ t('shops.product_name') }}</th>
+          <th style="padding:0.55rem;">{{ t('shops.category') }}</th>
+          <th style="padding:0.55rem;">{{ t('shops.stock_quantity') }} &amp; {{ t('shops.selling_price') }}</th>
+          <th style="padding:0.55rem;">{{ t('shops.quick_sale_restock') }}</th>
+          <th style="padding:0.55rem;">{{ t('common.status') }}</th>
+          <th style="padding:0.55rem;">{{ t('common.actions') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in products %}
+          {% set inv = p.inventory %}
+          {% set last_ts = inv.last_updated if inv else p.last_updated_at %}
+          {% set stale = is_inventory_stale(last_ts) %}
+          <tr style="border-bottom:1px solid var(--border-color); vertical-align:top;">
+            <td style="padding:0.55rem;">
+              <strong>{{ p.product_name }}</strong> ({{ p.pack_size }})
+              <div style="font-size:0.8rem; color:var(--text-muted);">{{ p.brand or '-' }} · {{ t('shops.last_updated') }}: {{ last_ts.strftime('%d %b %H:%M') }}</div>
+              {% if stale %}<span class="badge badge-warning" style="margin-top:0.2rem;">{{ t('shops.stale_unverified') }}</span>{% endif %}
+            </td>
+            <td style="padding:0.55rem;">{{ t('shops.' + p.category) }}</td>
+            <td style="padding:0.55rem;">
+              <form method="post" action="{{ url_for('shop.update_stock', product_id=p.id) }}" style="display:flex; gap:0.35rem; align-items:center; flex-wrap:wrap;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input name="price" type="number" step="0.01" min="1" value="{{ '%.2f'|format(p.price) }}" style="width:5.3rem; padding:0.25rem;" title="{{ t('shops.selling_price') }}">
+                <input name="quantity" type="number" step="0.5" min="0" value="{{ '%.1f'|format(inv.quantity if inv else 0) }}" style="width:4.8rem; padding:0.25rem;" title="{{ t('shops.stock_quantity') }}">
+                <select name="availability_status" style="width:auto; padding:0.25rem;">
+                  <option value="in_stock" {% if p.availability_status == 'in_stock' %}selected{% endif %}>{{ t('shops.in_stock') }}</option>
+                  <option value="limited" {% if p.availability_status == 'limited' %}selected{% endif %}>{{ t('shops.limited') }}</option>
+                  <option value="out_of_stock" {% if p.availability_status == 'out_of_stock' %}selected{% endif %}>{{ t('shops.out_of_stock') }}</option>
+                </select>
+                <button type="submit" class="btn btn-outline btn-sm">{{ t('auth.save_changes') }}</button>
+              </form>
+            </td>
+            <td style="padding:0.55rem;">
+              <div style="display:flex; gap:0.3rem; flex-wrap:wrap;">
+                <form method="post" action="{{ url_for('shop.update_stock', product_id=p.id) }}" style="display:inline-flex; gap:0.2rem;">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <input name="price" type="number" step="0.5" value="{{ p.price }}" style="width:90px;">
-                  <select name="availability_status" style="width:auto;">
-                    <option value="in_stock" {% if p.availability_status == 'in_stock' %}selected{% endif %}>{{ t('shops.in_stock') }}</option>
-                    <option value="limited" {% if p.availability_status == 'limited' %}selected{% endif %}>{{ t('shops.limited') }}</option>
-                    <option value="out_of_stock" {% if p.availability_status == 'out_of_stock' %}selected{% endif %}>{{ t('shops.out_of_stock') }}</option>
+                  <input type="hidden" name="mode" value="sale">
+                  <input name="quantity_delta" type="number" step="1" min="1" value="1" style="width:3.2rem; padding:0.2rem;">
+                  <button type="submit" class="btn btn-outline btn-sm" title="{{ t('shops.record_sale') }}">-{{ t('shops.sale_short') }}</button>
+                </form>
+                <form method="post" action="{{ url_for('shop.update_stock', product_id=p.id) }}" style="display:inline-flex; gap:0.2rem;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="mode" value="restock">
+                  <input name="quantity_delta" type="number" step="1" min="1" value="5" style="width:3.2rem; padding:0.2rem;">
+                  <button type="submit" class="btn btn-outline btn-sm" title="{{ t('shops.record_restock') }}">+{{ t('shops.restock_short') }}</button>
+                </form>
+              </div>
+            </td>
+            <td style="padding:0.55rem;">
+              <span class="badge {% if p.verification_status == 'approved' %}badge-success{% elif p.verification_status == 'rejected' %}badge-danger{% else %}badge-warning{% endif %}">{{ t('status.' + p.verification_status) }}</span>
+            </td>
+            <td style="padding:0.55rem;">
+              <details style="margin-bottom:0.3rem;">
+                <summary style="cursor:pointer; font-size:0.8rem; color:var(--accent-primary);">{{ t('shops.edit_product') }}</summary>
+                <form method="post" action="{{ url_for('shop.edit_product', product_id=p.id) }}" style="margin-top:0.4rem; display:grid; gap:0.3rem; min-width:12rem;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input name="product_name" type="text" value="{{ p.product_name }}" required>
+                  <input name="brand" type="text" value="{{ p.brand or '' }}" placeholder="{{ t('shops.brand') }}">
+                  <input name="pack_size" type="text" value="{{ p.pack_size }}" required>
+                  <input name="unit" type="text" value="{{ p.unit }}" required>
+                  <input name="price" type="number" step="0.01" min="1" value="{{ '%.2f'|format(p.price) }}" required>
+                  <select name="category">
+                    {% for cat in categories %}
+                      <option value="{{ cat }}" {% if p.category == cat %}selected{% endif %}>{{ t('shops.' + cat) }}</option>
+                    {% endfor %}
                   </select>
-                  <button type="submit" class="btn btn-outline btn-sm">{{ t('common.update') }}</button>
+                  <button type="submit" class="btn btn-primary btn-sm">{{ t('auth.save_changes') }}</button>
                 </form>
-              </td>
-              <td><span class="badge badge-{{ 'success' if p.verification_status == 'approved' else ('danger' if p.verification_status == 'rejected' else 'warning') }}">{{ t('status.' + p.verification_status) }}</span></td>
-              <td>
-                <form method="post" action="{{ url_for('shop.remove_product', product_id=p.id) }}" style="margin:0;">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                  <button type="submit" class="btn btn-danger btn-sm">{{ t('common.delete') }}</button>
-                </form>
-              </td>
+              </details>
+              <form method="post" action="{{ url_for('shop.remove_product', product_id=p.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-danger btn-sm">{{ t('common.delete') }}</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6" style="padding:0.8rem; color:var(--text-muted);">{{ t('common.no_data') }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if history_rows %}
+  <div class="card" style="margin-top:1.25rem;">
+    <h2 class="card-title">{{ t('shops.recent_stock_history') }}</h2>
+    <div style="overflow-x:auto;">
+      <table style="width:100%; border-collapse:collapse; font-size:0.86rem;">
+        <thead>
+          <tr style="text-align:left; border-bottom:1px solid var(--border-color);">
+            <th style="padding:0.45rem;">{{ t('shops.product_name') }}</th>
+            <th style="padding:0.45rem;">{{ t('shops.change_type') }}</th>
+            <th style="padding:0.45rem;">{{ t('shops.quantity_change') }}</th>
+            <th style="padding:0.45rem;">{{ t('shops.stock_after') }}</th>
+            <th style="padding:0.45rem;">{{ t('shops.last_updated') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for h in history_rows %}
+            <tr style="border-bottom:1px solid var(--border-color);">
+              <td style="padding:0.45rem;">{{ h.product.product_name if h.product else h.product_id }}</td>
+              <td style="padding:0.45rem;"><span class="badge badge-info">{{ h.change_type }}</span></td>
+              <td style="padding:0.45rem;">{{ '%+.1f'|format(h.quantity_delta) }}</td>
+              <td style="padding:0.45rem;">{{ '%.1f'|format(h.quantity_after) }}</td>
+              <td style="padding:0.45rem; color:var(--text-muted);">{{ h.created_at.strftime('%d %b %Y %H:%M') }}</td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-  {% else %}
-    <p class="muted">{{ t('dashboard.no_data') }}</p>
-  {% endif %}
-</div>
+  </div>
+{% endif %}
 {% endblock %}
-

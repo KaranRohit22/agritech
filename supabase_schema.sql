@@ -477,3 +477,95 @@ CREATE INDEX IF NOT EXISTS ix_enquiry_messages_is_demo ON enquiry_messages (is_d
 CREATE INDEX IF NOT EXISTS ix_treatment_plans_is_demo ON treatment_plans (is_demo);
 CREATE INDEX IF NOT EXISTS ix_treatment_plans_status ON treatment_plans (status);
 CREATE INDEX IF NOT EXISTS ix_treatment_plans_user_id ON treatment_plans (user_id);
+
+-- Real-time Agricultural Shop Inventory & Audit History
+CREATE TABLE IF NOT EXISTS shop_inventories (
+	id SERIAL NOT NULL,
+	shop_id INTEGER NOT NULL,
+	product_id INTEGER NOT NULL,
+	quantity FLOAT NOT NULL DEFAULT 0,
+	low_stock_threshold FLOAT NOT NULL DEFAULT 5,
+	unit VARCHAR(30) NOT NULL DEFAULT 'pack',
+	selling_price FLOAT NOT NULL,
+	stock_status VARCHAR(30) NOT NULL DEFAULT 'in_stock',
+	source_type VARCHAR(30) NOT NULL DEFAULT 'owner_manual',
+	last_updated TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+	PRIMARY KEY (id),
+	UNIQUE (product_id),
+	FOREIGN KEY(shop_id) REFERENCES users (id) ON DELETE CASCADE,
+	FOREIGN KEY(product_id) REFERENCES shop_products (id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS stock_history (
+	id SERIAL NOT NULL,
+	shop_id INTEGER NOT NULL,
+	product_id INTEGER NOT NULL,
+	actor_id INTEGER,
+	change_type VARCHAR(30) NOT NULL,
+	quantity_delta FLOAT NOT NULL DEFAULT 0,
+	quantity_before FLOAT NOT NULL DEFAULT 0,
+	quantity_after FLOAT NOT NULL DEFAULT 0,
+	note VARCHAR(255),
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+	PRIMARY KEY (id),
+	FOREIGN KEY(shop_id) REFERENCES users (id) ON DELETE CASCADE,
+	FOREIGN KEY(product_id) REFERENCES shop_products (id) ON DELETE CASCADE,
+	FOREIGN KEY(actor_id) REFERENCES users (id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS ix_shop_inventories_shop_id ON shop_inventories (shop_id);
+CREATE UNIQUE INDEX IF NOT EXISTS ix_shop_inventories_product_id ON shop_inventories (product_id);
+CREATE INDEX IF NOT EXISTS ix_shop_inventories_stock_status ON shop_inventories (stock_status);
+CREATE INDEX IF NOT EXISTS ix_shop_inventories_last_updated ON shop_inventories (last_updated);
+CREATE INDEX IF NOT EXISTS ix_stock_history_shop_id ON stock_history (shop_id);
+CREATE INDEX IF NOT EXISTS ix_stock_history_product_id ON stock_history (product_id);
+CREATE INDEX IF NOT EXISTS ix_stock_history_change_type ON stock_history (change_type);
+CREATE INDEX IF NOT EXISTS ix_stock_history_created_at ON stock_history (created_at);
+
+-- Supabase Row Level Security (RLS) for Shop Inventory & Public Discovery
+ALTER TABLE shop_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE shop_products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE shop_inventories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE stock_history ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public read approved shops" ON shop_profiles;
+CREATE POLICY "Public read approved shops" ON shop_profiles
+	FOR SELECT USING (verification_status = 'approved');
+
+DROP POLICY IF EXISTS "Public read approved products" ON shop_products;
+CREATE POLICY "Public read approved products" ON shop_products
+	FOR SELECT USING (is_active = TRUE AND verification_status = 'approved');
+
+DROP POLICY IF EXISTS "Public read approved inventory" ON shop_inventories;
+CREATE POLICY "Public read approved inventory" ON shop_inventories
+	FOR SELECT USING (
+		EXISTS (
+			SELECT 1 FROM shop_products sp
+			JOIN shop_profiles prof ON prof.user_id = sp.shop_id
+			WHERE sp.id = shop_inventories.product_id
+			  AND sp.is_active = TRUE
+			  AND sp.verification_status = 'approved'
+			  AND prof.verification_status = 'approved'
+		)
+	);
+
+DROP POLICY IF EXISTS "Shop owner manage own inventory" ON shop_inventories;
+CREATE POLICY "Shop owner manage own inventory" ON shop_inventories
+	FOR ALL USING (auth.uid()::text = shop_id::text);
+
+DROP POLICY IF EXISTS "Shop owner read own stock history" ON stock_history;
+CREATE POLICY "Shop owner read own stock history" ON stock_history
+	FOR SELECT USING (auth.uid()::text = shop_id::text);
+
+-- Enable Supabase Realtime publication for live farmer stock updates
+DO $$
+BEGIN
+	IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+		ALTER PUBLICATION supabase_realtime ADD TABLE shop_inventories;
+		ALTER PUBLICATION supabase_realtime ADD TABLE shop_products;
+	END IF;
+EXCEPTION WHEN duplicate_object THEN
+	NULL;
+END $$;
+

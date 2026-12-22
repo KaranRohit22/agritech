@@ -343,6 +343,18 @@ def profile():
                 user.shop_profile.district = district
                 user.shop_profile.city_village = city_village or None
                 user.shop_profile.address = (request.form.get("address") or "").strip() or None
+                user.shop_profile.public_phone = (request.form.get("public_phone") or "").strip() or None
+                lat_raw = (request.form.get("latitude") or "").strip()
+                lon_raw = (request.form.get("longitude") or "").strip()
+                if lat_raw and lon_raw:
+                    try:
+                        lat_v = float(lat_raw)
+                        lon_v = float(lon_raw)
+                        if -90.0 <= lat_v <= 90.0 and -180.0 <= lon_v <= 180.0:
+                            user.shop_profile.latitude = round(lat_v, 6)
+                            user.shop_profile.longitude = round(lon_v, 6)
+                    except ValueError:
+                        pass
 
             db.session.commit()
             flash(translate("flash.profile_updated"), "success")

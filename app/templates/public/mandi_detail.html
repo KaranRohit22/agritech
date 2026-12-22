@@ -40,7 +40,7 @@
             <th>{{ t('market.min_price') }}</th>
             <th>{{ t('market.max_price') }}</th>
             <th>{{ t('market.modal_price') }}</th>
-            <th>{{ t('dashboard.source_label') }}</th>
+            <th>{{ t('dashboard.updated_label') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -52,7 +52,6 @@
               <td>{{ p.max_price or '-' }}</td>
               <td><strong>{{ p.modal_price }} {{ p.unit }}</strong></td>
               <td>
-                {{ p.source }}<br>
                 <span class="muted">{{ p.price_date }}</span>
                 {% if p.is_outdated %}<br><span class="badge badge-warning">{{ t('market.outdated_badge') }}</span>{% endif %}
               </td>

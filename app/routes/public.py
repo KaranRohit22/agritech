@@ -20,11 +20,12 @@ from app.adapters.weather_adapter import resolve_district_coords
 from app.auth.decorators import login_required
 from app.extensions import db, limiter
 from app.i18n import translate
-from app.models.marketplace import BuyerOffer, Enquiry, EnquiryMessage, ShopProduct
+from app.models.marketplace import BuyerOffer, Enquiry, EnquiryMessage, ShopInventory, ShopProduct
 from app.models.system import ContentReport
 from app.models.user import BuyerProfile, ShopProfile, User
 from app.services.notifications import create_notification
 from app.services.security import safe_referrer_or
+from app.services.shop_inventory import SHOP_CATEGORIES, ensure_inventory_record, is_inventory_stale
 
 public_bp = Blueprint("public", __name__)
 
@@ -42,6 +43,14 @@ def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
         + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(d_lon / 2) ** 2
     )
     return round(2 * r * math.asin(math.sqrt(a)), 1)
+
+
+@public_bp.route("/health")
+def health():
+    """Safe runtime health check reporting database backend type without exposing secrets."""
+    backend = db.engine.dialect.name
+    is_persistent = backend != "sqlite" or not str(current_app.config.get("SQLALCHEMY_DATABASE_URI", "")).startswith("sqlite:////tmp/")
+    return jsonify({"ok": True, "db_backend": backend, "persistent_db": is_persistent})
 
 
 @public_bp.route("/")
@@ -309,22 +318,23 @@ def nearby_mandis_api():
     )
 
 
-@public_bp.route("/shops")
-def shops():
-    """Discover nearby agricultural shops and approved product listings with search & pagination."""
-    district = (request.args.get("district") or "").strip()
-    category = (request.args.get("category") or "").strip()
-    q_text = (request.args.get("q") or "").strip()
-    page = max(1, request.args.get("page", 1, type=int))
-    lat_raw = request.args.get("lat")
-    lon_raw = request.args.get("lon")
-    user_lat = user_lon = None
-    try:
-        if lat_raw and lon_raw:
-            user_lat = float(lat_raw)
-            user_lon = float(lon_raw)
-    except ValueError:
-        user_lat = user_lon = None
+def _query_live_shops(
+    *,
+    district: str = "",
+    category: str = "",
+    brand: str = "",
+    q_text: str = "",
+    radius_km: int | None = None,
+    in_stock_only: bool = False,
+    user_lat: float | None = None,
+    user_lon: float | None = None,
+) -> list[dict]:
+    """Query approved shops and real-time inventory records with optional radius & stock filters."""
+    ref_lat, ref_lon = user_lat, user_lon
+    if (ref_lat is None or ref_lon is None) and district:
+        d_coords = resolve_district_coords(district)
+        if d_coords:
+            ref_lat, ref_lon = d_coords
 
     q = (
         db.session.query(ShopProduct, User, ShopProfile)
@@ -340,8 +350,10 @@ def shops():
     )
     if district:
         q = q.filter(ShopProfile.district.ilike(f"%{district}%"))
-    if category in {"seeds", "fertilizers", "crop_care"}:
+    if category in SHOP_CATEGORIES:
         q = q.filter(ShopProduct.category == category)
+    if brand:
+        q = q.filter(ShopProduct.brand.ilike(f"%{brand}%"))
     if q_text:
         q = q.filter(
             db.or_(
@@ -352,15 +364,92 @@ def shops():
         )
 
     rows = q.order_by(ShopProduct.last_updated_at.desc()).all()
-    enriched = []
-    for product, owner, profile in rows:
-        dist_km = None
-        if user_lat is not None and user_lon is not None and profile.latitude is not None and profile.longitude is not None:
-            dist_km = _haversine_km(user_lat, user_lon, profile.latitude, profile.longitude)
-        enriched.append((product, owner, profile, dist_km))
+    results: list[dict] = []
+    created_inv = False
 
-    if user_lat is not None and user_lon is not None:
-        enriched.sort(key=lambda item: item[3] if item[3] is not None else 99999.0)
+    for product, owner, profile in rows:
+        inv = product.inventory
+        if inv is None:
+            inv = ensure_inventory_record(product)
+            created_inv = True
+
+        stock_status = inv.stock_status or product.availability_status
+        qty = float(inv.quantity)
+        if in_stock_only and (stock_status == "out_of_stock" or (qty <= 0 and stock_status != "limited")):
+            continue
+
+        shop_lat = profile.latitude
+        shop_lon = profile.longitude
+        approx_location = False
+        if (shop_lat is None or shop_lon is None) and profile.district:
+            d_coords = resolve_district_coords(profile.district)
+            if d_coords:
+                shop_lat, shop_lon = d_coords
+                approx_location = True
+
+        dist_km = None
+        if ref_lat is not None and ref_lon is not None and shop_lat is not None and shop_lon is not None:
+            dist_km = round(_haversine_km(ref_lat, ref_lon, shop_lat, shop_lon), 1)
+            if radius_km in {5, 10, 20} and dist_km > radius_km:
+                continue
+        elif radius_km in {5, 10, 20} and (ref_lat is not None and ref_lon is not None):
+            continue
+
+        last_updated = inv.last_updated or product.last_updated_at
+        results.append(
+            {
+                "product": product,
+                "owner": owner,
+                "profile": profile,
+                "inventory": inv,
+                "dist_km": dist_km,
+                "approx_location": approx_location,
+                "last_updated": last_updated,
+                "is_stale": is_inventory_stale(last_updated),
+            }
+        )
+
+    if created_inv:
+        db.session.commit()
+
+    if ref_lat is not None and ref_lon is not None:
+        results.sort(key=lambda item: item["dist_km"] if item["dist_km"] is not None else 99999.0)
+
+    return results
+
+
+@public_bp.route("/shops")
+def shops():
+    """Discover nearby agricultural shops and real-time product inventory with radius & stock filters."""
+    district = (request.args.get("district") or "").strip()
+    category = (request.args.get("category") or "").strip()
+    brand = (request.args.get("brand") or "").strip()
+    q_text = (request.args.get("q") or "").strip()
+    radius_km = request.args.get("radius_km", type=int)
+    if radius_km not in {5, 10, 20}:
+        radius_km = None
+    in_stock_only = request.args.get("in_stock_only") == "1"
+    page = max(1, request.args.get("page", 1, type=int))
+    lat_raw = request.args.get("lat")
+    lon_raw = request.args.get("lon")
+    user_lat = user_lon = None
+    try:
+        if lat_raw and lon_raw:
+            user_lat = float(lat_raw)
+            user_lon = float(lon_raw)
+    except ValueError:
+        user_lat = user_lon = None
+
+    enriched = _query_live_shops(
+        district=district,
+        category=category,
+        brand=brand,
+        q_text=q_text,
+        radius_km=radius_km,
+        in_stock_only=in_stock_only,
+        user_lat=user_lat,
+        user_lon=user_lon,
+    )
 
     per_page = 9
     total_pages = max(1, math.ceil(len(enriched) / per_page))
@@ -370,12 +459,80 @@ def shops():
     return render_template(
         "public/shops.html",
         listings=paged_listings,
+        total_matches=len(enriched),
+        categories=SHOP_CATEGORIES,
         district=district,
         category=category,
+        brand=brand,
         q_text=q_text,
+        radius_km=radius_km,
+        in_stock_only=in_stock_only,
         page=page,
         total_pages=total_pages,
         has_gps=user_lat is not None,
+        lat=lat_raw or "",
+        lon=lon_raw or "",
+        last_refreshed_at=_utcnow().strftime("%d %b %Y %H:%M UTC"),
+    )
+
+
+@public_bp.route("/api/shops/live")
+@limiter.limit("60 per minute")
+def shops_live_api():
+    """Real-time JSON inventory endpoint for live farmer shop discovery updates."""
+    district = (request.args.get("district") or "").strip()
+    category = (request.args.get("category") or "").strip()
+    brand = (request.args.get("brand") or "").strip()
+    q_text = (request.args.get("q") or "").strip()
+    radius_km = request.args.get("radius_km", type=int)
+    if radius_km not in {5, 10, 20}:
+        radius_km = None
+    in_stock_only = request.args.get("in_stock_only") == "1"
+    lat = request.args.get("lat", type=float)
+    lon = request.args.get("lon", type=float)
+    user_lat = lat if (lat is not None and lon is not None and -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0) else None
+    user_lon = lon if user_lat is not None else None
+
+    items = _query_live_shops(
+        district=district,
+        category=category,
+        brand=brand,
+        q_text=q_text,
+        radius_km=radius_km,
+        in_stock_only=in_stock_only,
+        user_lat=user_lat,
+        user_lon=user_lon,
+    )
+    payload = [
+        {
+            "product_id": row["product"].id,
+            "shop_id": row["owner"].id,
+            "shop_name": row["profile"].shop_name,
+            "district": row["profile"].district,
+            "address": row["profile"].address,
+            "public_phone": row["profile"].public_phone,
+            "product_name": row["product"].product_name,
+            "brand": row["product"].brand,
+            "category": row["product"].category,
+            "pack_size": row["product"].pack_size,
+            "unit": row["inventory"].unit,
+            "selling_price": row["inventory"].selling_price,
+            "quantity": row["inventory"].quantity,
+            "stock_status": row["inventory"].stock_status,
+            "source_type": row["inventory"].source_type,
+            "dist_km": row["dist_km"],
+            "approx_location": row["approx_location"],
+            "is_stale": row["is_stale"],
+            "last_updated": row["last_updated"].strftime("%d %b %Y %H:%M UTC"),
+        }
+        for row in items[:60]
+    ]
+    return jsonify(
+        {
+            "items": payload,
+            "count": len(items),
+            "refreshed_at": _utcnow().strftime("%d %b %Y %H:%M UTC"),
+        }
     )
 
 

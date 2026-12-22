@@ -1,117 +1,189 @@
 {% extends "base.html" %}
-{% block title %}{{ t('shops.title') }}{% endblock %}
+{% block title %}{{ t('shops.title') }} — {{ t('app.name') }}{% endblock %}
 {% block content %}
-<div class="page-header">
-  <div>
-    <h1>{{ t('shops.title') }}</h1>
-    <p>{{ t('shops.location_privacy') }}</p>
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:0.5rem;">
+  <h1 class="page-title" style="margin-bottom:0;">{{ t('shops.title') }}</h1>
+  <div style="display:flex; gap:0.5rem; align-items:center; font-size:0.84rem; color:var(--text-muted);">
+    <span id="live-sync-label">{{ t('shops.live_synced_at') }}: <strong id="live-sync-time">{{ last_refreshed_at }}</strong></span>
+    <button type="button" id="refresh-live-shops-btn" class="btn btn-outline btn-sm">{{ t('shops.refresh_live') }}</button>
   </div>
 </div>
+<p class="page-subtitle">{{ t('shops.location_privacy') }}</p>
 
-<div class="alert alert-info" style="margin-bottom:1.1rem;">
-  <i data-lucide="info" class="icon"></i>
-  <span>{{ t('app.stock_disclaimer') }}</span>
-</div>
+<form method="get" class="card" id="shops-filter-form" style="margin-bottom:1.25rem;">
+  <input type="hidden" name="lat" id="lat-input" value="{{ lat }}">
+  <input type="hidden" name="lon" id="lon-input" value="{{ lon }}">
+  <div class="grid grid-3" style="align-items:end;">
+    <div class="form-group" style="margin-bottom:0;">
+      <label>{{ t('common.search') }}</label>
+      <input name="q" type="text" value="{{ q_text }}" placeholder="Urea, DAP, Hybrid Seed, Shop...">
+    </div>
+    <div class="form-group" style="margin-bottom:0;">
+      <label>{{ t('shops.brand') }}</label>
+      <input name="brand" type="text" value="{{ brand }}" placeholder="IFFCO, Mahyco, Bayer...">
+    </div>
+    <div class="form-group" style="margin-bottom:0;">
+      <label>{{ t('shops.manual_district') }}</label>
+      <input name="district" type="text" value="{{ district }}" placeholder="Anand / Surat / Rajkot...">
+    </div>
+  </div>
 
-<form method="get" id="shop-filter-form" class="card" style="margin-bottom:1.1rem;">
-  <input type="hidden" name="lat" id="gps-lat" value="{{ request.args.get('lat', '') }}">
-  <input type="hidden" name="lon" id="gps-lon" value="{{ request.args.get('lon', '') }}">
-  <div class="grid grid-4" style="align-items:end;">
-    <div class="form-group" style="margin:0;">
-      <label for="q">{{ t('common.search') }}</label>
-      <input id="q" name="q" type="text" value="{{ q_text }}">
-    </div>
-    <div class="form-group" style="margin:0;">
-      <label for="district">{{ t('shops.manual_district') }}</label>
-      <input id="district" name="district" type="text" value="{{ district }}">
-    </div>
-    <div class="form-group" style="margin:0;">
-      <label for="category">{{ t('shops.category') }}</label>
-      <select id="category" name="category">
+  <div class="grid grid-3" style="align-items:end; margin-top:0.75rem;">
+    <div class="form-group" style="margin-bottom:0;">
+      <label>{{ t('shops.category') }}</label>
+      <select name="category">
         <option value="">{{ t('shops.all_categories') }}</option>
-        <option value="seeds" {% if category == 'seeds' %}selected{% endif %}>{{ t('shops.seeds') }} (બિયારણ)</option>
-        <option value="fertilizers" {% if category == 'fertilizers' %}selected{% endif %}>{{ t('shops.fertilizers') }} (ખાતર)</option>
-        <option value="crop_care" {% if category == 'crop_care' %}selected{% endif %}>{{ t('shops.crop_care') }} (દવાઓ)</option>
+        {% for cat in categories %}
+          <option value="{{ cat }}" {% if category == cat %}selected{% endif %}>{{ t('shops.' + cat) }}</option>
+        {% endfor %}
       </select>
     </div>
-    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-      <button type="submit" class="btn btn-primary"><i data-lucide="search" class="icon"></i> {{ t('common.filter') }}</button>
-      <button type="button" id="use-gps-btn" class="btn btn-outline"><i data-lucide="navigation" class="icon"></i> {{ t('shops.use_gps') }}</button>
-      <a href="{{ url_for('public.shops') }}" class="btn btn-outline">{{ t('common.reset') }}</a>
+    <div class="form-group" style="margin-bottom:0;">
+      <label>{{ t('shops.radius_filter') }}</label>
+      <select name="radius_km">
+        <option value="">{{ t('shops.all_distances') }}</option>
+        <option value="5" {% if radius_km == 5 %}selected{% endif %}>5 km</option>
+        <option value="10" {% if radius_km == 10 %}selected{% endif %}>10 km</option>
+        <option value="20" {% if radius_km == 20 %}selected{% endif %}>20 km</option>
+      </select>
+    </div>
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+      <label style="display:flex; gap:0.35rem; align-items:center; margin:0; font-weight:500; font-size:0.88rem;">
+        <input type="checkbox" name="in_stock_only" value="1" {% if in_stock_only %}checked{% endif %} style="width:auto;">
+        {{ t('shops.in_stock_only') }}
+      </label>
+      <button type="submit" class="btn btn-primary">{{ t('common.filter') }}</button>
+      <button type="button" id="gps-btn" class="btn btn-outline">{{ t('shops.use_gps') }}</button>
     </div>
   </div>
 </form>
 
-{% if listings %}
-  <div class="grid grid-3">
-    {% for product, owner, profile, dist_km in listings %}
-      <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:start; gap:0.5rem;">
+<div id="shops-grid" class="grid grid-3">
+  {% for item in listings %}
+    {% set product = item.product %}
+    {% set owner = item.owner %}
+    {% set profile = item.profile %}
+    {% set inv = item.inventory %}
+    {% set dist_km = item.dist_km %}
+    <div class="card shop-product-card" data-product-id="{{ product.id }}" style="display:flex; flex-direction:column; justify-content:space-between;">
+      <div>
+        <div style="display:flex; justify-content:space-between; gap:0.4rem; align-items:start; flex-wrap:wrap;">
           <span class="badge badge-info">{{ t('shops.' + product.category) }}</span>
-          {% if product.availability_status == 'in_stock' %}
-            <span class="badge badge-success">{{ t('shops.in_stock') }}</span>
-          {% elif product.availability_status == 'limited' %}
-            <span class="badge badge-warning">{{ t('shops.limited') }}</span>
-          {% else %}
-            <span class="badge badge-danger">{{ t('shops.out_of_stock') }}</span>
+          <div style="display:flex; gap:0.3rem; flex-wrap:wrap;">
+            <span class="badge stock-status-badge {% if inv.stock_status == 'in_stock' %}badge-success{% elif inv.stock_status == 'limited' %}badge-warning{% else %}badge-danger{% endif %}">{{ t('shops.' + inv.stock_status) }}</span>
+            {% if item.is_stale %}
+              <span class="badge badge-warning">{{ t('shops.stale_unverified') }}</span>
+            {% endif %}
+          </div>
+        </div>
+        <h3 style="margin:0.55rem 0 0.25rem; font-size:1.05rem;">{{ product.product_name }}</h3>
+        <div style="font-size:0.86rem; color:var(--text-muted);">{{ product.brand or '-' }} · {{ product.pack_size }}</div>
+        <div class="stock-price-qty" style="font-size:1.25rem; font-weight:700; color:var(--accent-primary); margin:0.45rem 0 0.2rem;">
+          ₹{{ '%.0f'|format(inv.selling_price) }} <span style="font-size:0.82rem; font-weight:500; color:var(--text-muted);">/ {{ inv.unit }}</span>
+        </div>
+        <div style="font-size:0.88rem; margin-bottom:0.35rem;">
+          <strong>{{ t('shops.available_qty') }}:</strong>
+          <span class="stock-qty-value">{{ '%.1f'|format(inv.quantity) }}</span> {{ inv.unit }}
+        </div>
+        <div style="font-size:0.85rem; margin-bottom:0.35rem;">
+          <strong>{{ profile.shop_name }}</strong> — {{ profile.district }}{% if profile.city_village %}, {{ profile.city_village }}{% endif %}
+          {% if profile.address %}<div style="color:var(--text-muted);">{{ profile.address }}</div>{% endif %}
+          {% if profile.public_phone %}<div style="color:var(--text-muted);">{{ profile.public_phone }}</div>{% endif %}
+          {% if dist_km is not none %}
+            <div style="color:var(--accent-primary); font-weight:600;">
+              {{ dist_km }} km away{% if item.approx_location %} ({{ t('shops.approx_district_center') }}){% endif %}
+            </div>
           {% endif %}
         </div>
-        <h2 class="card-title" style="margin-top:0.65rem;">{{ product.product_name }}</h2>
-        <p class="muted" style="margin:0.25rem 0;">
-          {% if product.brand %}{{ product.brand }} • {% endif %}{{ product.pack_size }} ({{ product.unit }})<br>
-          <strong style="font-size:1.05rem; color:var(--text-primary);">₹{{ product.price }}</strong><br>
-          <strong>{{ profile.shop_name }}</strong><br>
-          {{ profile.district }}{% if profile.city_village %}, {{ profile.city_village }}{% endif %}
-          {% if dist_km is not none %} • <strong>{{ dist_km }} km</strong>{% endif %}<br>
-          {{ t('dashboard.updated_label') }}: {{ product.last_updated_at.strftime('%Y-%m-%d %H:%M UTC') }}
-        </p>
+        <div style="font-size:0.78rem; color:var(--text-muted);">
+          {{ t('shops.last_updated') }}: <span class="stock-updated-at">{{ item.last_updated.strftime('%d %b %Y %H:%M UTC') }}</span>
+        </div>
         {% if product.crop_use_notes %}
-          <p style="font-size:0.88rem; margin:0.4rem 0;">{{ product.crop_use_notes }}</p>
-        {% endif %}
-
-        {% if current_user and current_user.role == 'farmer' %}
-          <form method="post" action="{{ url_for('public.send_enquiry') }}" style="margin-top:0.75rem; display:flex; gap:0.4rem;">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" name="target_user_id" value="{{ owner.id }}">
-            <input type="hidden" name="target_role" value="shop_owner">
-            <input type="hidden" name="product_id" value="{{ product.id }}">
-            <input name="message" type="text" required>
-            <button type="submit" class="btn btn-primary btn-sm">{{ t('market.send_enquiry') }}</button>
-          </form>
+          <p style="font-size:0.83rem; color:var(--text-secondary); margin-top:0.35rem;">{{ product.crop_use_notes }}</p>
         {% endif %}
       </div>
-    {% endfor %}
-  </div>
-  {% if total_pages > 1 %}
-    <div class="pagination">
-      {% if page > 1 %}
-        <a class="btn btn-outline btn-sm" href="{{ url_for('public.shops', district=district, category=category, q=q_text, page=page-1) }}">{{ t('common.prev') }}</a>
-      {% endif %}
-      <span class="muted">{{ t('common.page_info', page=page, pages=total_pages) }}</span>
-      {% if page < total_pages %}
-        <a class="btn btn-outline btn-sm" href="{{ url_for('public.shops', district=district, category=category, q=q_text, page=page+1) }}">{{ t('common.next') }}</a>
+      {% if current_user and current_user.role == 'farmer' %}
+        <form method="post" action="{{ url_for('public.send_enquiry') }}" style="margin-top:0.75rem;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="target_user_id" value="{{ owner.id }}">
+          <input type="hidden" name="target_role" value="shop_owner">
+          <input type="hidden" name="product_id" value="{{ product.id }}">
+          <div style="display:flex; gap:0.4rem;">
+            <input name="message" type="text" placeholder="Ask about availability..." required minlength="5">
+            <button type="submit" class="btn btn-outline btn-sm">{{ t('market.send_enquiry') }}</button>
+          </div>
+        </form>
       {% endif %}
     </div>
-  {% endif %}
-{% else %}
-  <div class="card empty-state"><p class="muted">{{ t('dashboard.no_data') }}</p></div>
+  {% else %}
+    <div class="card"><p style="color:var(--text-muted);">{{ t('common.no_data') }}</p></div>
+  {% endfor %}
+</div>
+
+{% if total_pages > 1 %}
+  <div style="display:flex; justify-content:center; gap:0.5rem; margin-top:1.25rem;">
+    {% if page > 1 %}
+      <a class="btn btn-outline btn-sm" href="{{ url_for('public.shops', page=page-1, district=district, category=category, brand=brand, q=q_text, radius_km=radius_km, in_stock_only='1' if in_stock_only else '', lat=lat, lon=lon) }}">&laquo; Prev</a>
+    {% endif %}
+    <span style="padding:0.35rem 0.7rem; font-size:0.88rem; color:var(--text-muted);">{{ page }} / {{ total_pages }}</span>
+    {% if page < total_pages %}
+      <a class="btn btn-outline btn-sm" href="{{ url_for('public.shops', page=page+1, district=district, category=category, brand=brand, q=q_text, radius_km=radius_km, in_stock_only='1' if in_stock_only else '', lat=lat, lon=lon) }}">Next &raquo;</a>
+    {% endif %}
+  </div>
 {% endif %}
-{% endblock %}
-{% block scripts %}
+
 <script>
-document.addEventListener("DOMContentLoaded", () => {
-  const gpsBtn = document.getElementById("use-gps-btn");
-  if (!gpsBtn || !navigator.geolocation) return;
-  gpsBtn.addEventListener("click", () => {
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        document.getElementById("gps-lat").value = pos.coords.latitude.toFixed(5);
-        document.getElementById("gps-lon").value = pos.coords.longitude.toFixed(5);
-        document.getElementById("shop-filter-form").submit();
-      },
-      () => alert("Location access denied. Please filter by District manually.")
-    );
+document.getElementById('gps-btn')?.addEventListener('click', () => {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition((pos) => {
+    document.getElementById('lat-input').value = pos.coords.latitude.toFixed(5);
+    document.getElementById('lon-input').value = pos.coords.longitude.toFixed(5);
+    document.getElementById('shops-filter-form').submit();
   });
 });
+
+(function() {
+  const statusLabels = {
+    in_stock: "{{ t('shops.in_stock') }}",
+    limited: "{{ t('shops.limited') }}",
+    out_of_stock: "{{ t('shops.out_of_stock') }}"
+  };
+  const statusClasses = {
+    in_stock: "badge-success",
+    limited: "badge-warning",
+    out_of_stock: "badge-danger"
+  };
+
+  async function refreshLiveStock() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const res = await fetch("{{ url_for('public.shops_live_api') }}?" + params.toString(), { credentials: "same-origin" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const timeEl = document.getElementById("live-sync-time");
+      if (timeEl && data.refreshed_at) timeEl.textContent = data.refreshed_at;
+      const byId = {};
+      (data.items || []).forEach(it => { byId[String(it.product_id)] = it; });
+      document.querySelectorAll(".shop-product-card").forEach(card => {
+        const pid = card.getAttribute("data-product-id");
+        const item = byId[pid];
+        if (!item) return;
+        const qtyEl = card.querySelector(".stock-qty-value");
+        const updEl = card.querySelector(".stock-updated-at");
+        const badgeEl = card.querySelector(".stock-status-badge");
+        if (qtyEl) qtyEl.textContent = Number(item.quantity).toFixed(1);
+        if (updEl) updEl.textContent = item.last_updated;
+        if (badgeEl) {
+          badgeEl.classList.remove("badge-success", "badge-warning", "badge-danger");
+          badgeEl.classList.add(statusClasses[item.stock_status] || "badge-info");
+          badgeEl.textContent = statusLabels[item.stock_status] || item.stock_status;
+        }
+      });
+    } catch (e) {}
+  }
+
+  document.getElementById("refresh-live-shops-btn")?.addEventListener("click", refreshLiveStock);
+  setInterval(refreshLiveStock, 25000);
+})();
 </script>
 {% endblock %}

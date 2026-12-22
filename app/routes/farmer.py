@@ -533,6 +533,7 @@ def copilot():
 
 @farmer_bp.route("/assistant", methods=["GET", "POST"])
 @role_required("farmer")
+@limiter.limit("30 per hour")
 def knowledge_assistant():
     """Smart Farm Knowledge Assistant (#12)."""
     ensure_starter_knowledge_articles()
@@ -541,7 +542,7 @@ def knowledge_assistant():
     response = None
 
     if request.method == "POST":
-        question = (request.form.get("question") or "").strip()
+        question = (request.form.get("question") or "").strip()[:500]
         if question:
             response = answer_knowledge_question(
                 question,

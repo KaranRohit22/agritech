@@ -276,3 +276,33 @@ def test_role_index_and_admin_login_routes_do_not_404(app, client):
     assert client.get("/admin", follow_redirects=True).status_code == 200
     assert client.get("/admin/login", follow_redirects=False).headers["Location"].endswith("/admin/dashboard")
 
+
+def test_session_persists_across_weather_market_and_clears_on_logout(app, client):
+    reg = client.post(
+        "/auth/register",
+        data={
+            "role": "farmer",
+            "full_name": "Persist Farmer",
+            "email": "persist@agritech.test",
+            "district": "Anand",
+            "password": "TestPass@123",
+            "confirm_password": "TestPass@123",
+        },
+        follow_redirects=False,
+    )
+    assert reg.status_code == 302
+    assert client.get("/farmer/dashboard", follow_redirects=False).status_code == 200
+    assert client.get("/farmer/weather", follow_redirects=False).status_code == 200
+    assert client.get("/market", follow_redirects=False).status_code == 200
+    assert client.get("/farmer/crops", follow_redirects=False).status_code == 200
+
+    client.post("/auth/logout", follow_redirects=False)
+    after_logout = client.get("/farmer/weather", follow_redirects=False)
+    assert after_logout.status_code == 302
+    assert "/auth/login" in after_logout.headers["Location"]
+
+    hr = client.get("/health")
+    assert hr.status_code == 200
+    assert "db_backend" in hr.get_json()
+
+

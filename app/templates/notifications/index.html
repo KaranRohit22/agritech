@@ -24,7 +24,7 @@
           <span class="badge badge-{{ 'danger' if n.severity == 'high' else ('warning' if n.severity == 'warning' else 'info') }}">{{ t('notifications.' + n.category) }}</span>
           <p style="margin:0.3rem 0 0.15rem 0; font-weight:700;">{{ n.title }}</p>
           <p class="muted" style="margin:0;">{{ n.message }}</p>
-          <small class="muted">{{ n.source_label or 'AgriTech' }} • {{ n.created_at.strftime('%Y-%m-%d %H:%M UTC') }}</small>
+          <small class="muted">{{ n.created_at.strftime('%Y-%m-%d %H:%M UTC') }}</small>
           {% if n.link_url %}
             • <a href="{{ n.link_url }}">{{ t('common.view_all') }}</a>
           {% endif %}

@@ -17,8 +17,7 @@
           <span class="badge badge-{{ 'warning' if act.priority == 'High' else 'info' }}">{{ act.priority }}</span>
           <p style="margin:0.35rem 0; font-weight:600;">{{ act.title }}</p>
           <p class="muted" style="margin:0; font-size:0.85rem;">
-            {{ t('copilot.why_shown') }}: {{ act.why }}<br>
-            {{ t('dashboard.source_label') }}: {{ act.source }}
+            {{ t('copilot.why_shown') }}: {{ act.why }}
           </p>
         </div>
       {% endfor %}

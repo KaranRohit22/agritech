@@ -204,7 +204,7 @@ def test_apmc_dataset_matching_and_nearby_distance(app, client):
     rd = client.get("/market/mandi/anand-apmc?lat=22.5645&lon=72.9289")
     assert rd.status_code == 200
     assert b"Tomato" in rd.data
-    assert b"AGMARKNET" in rd.data
+    assert b"1500" in rd.data
 
     ra = client.get("/api/mandis/nearby?lat=22.5645&lon=72.9289&state=Gujarat")
     assert ra.status_code == 200

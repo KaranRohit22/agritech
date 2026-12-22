@@ -40,7 +40,7 @@ def login_required(fn):
             if _wants_json():
                 return jsonify({"error": "Authentication required"}), 401
             flash(translate("flash.login_required"), "warning")
-            return redirect(url_for("auth.login", next=request.full_path))
+            return redirect(url_for("auth.login", next=request.full_path.rstrip("?")))
         return fn(*args, **kwargs)
 
     return wrapper
@@ -57,7 +57,7 @@ def role_required(*allowed_roles: str):
                 if _wants_json():
                     return jsonify({"error": "Authentication required"}), 401
                 flash(translate("flash.login_required"), "warning")
-                return redirect(url_for("auth.login", next=request.full_path))
+                return redirect(url_for("auth.login", next=request.full_path.rstrip("?")))
             if user.role not in allowed_roles:
                 if _wants_json():
                     return jsonify({"error": "Forbidden: insufficient role permissions"}), 403

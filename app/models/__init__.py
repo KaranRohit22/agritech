@@ -10,7 +10,7 @@ from app.models.agriculture import (
     TreatmentPlan,
     WeatherCache,
 )
-from app.models.marketplace import BuyerOffer, Enquiry, EnquiryMessage, ShopProduct
+from app.models.marketplace import BuyerOffer, Enquiry, EnquiryMessage, ShopInventory, ShopProduct, StockHistory
 from app.models.system import AuditLog, ContentReport, FarmingActivity, Notification
 from app.models.user import BuyerProfile, Farm, FarmCrop, FarmerProfile, ShopProfile, User
 
@@ -32,8 +32,10 @@ __all__ = [
     "MandiPriceCache",
     "MandiPriceHistory",
     "Notification",
+    "ShopInventory",
     "ShopProduct",
     "ShopProfile",
+    "StockHistory",
     "TreatmentPlan",
     "User",
     "WeatherCache",

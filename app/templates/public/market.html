@@ -114,7 +114,7 @@
                 </div>
               {% endfor %}
               <div class="muted" style="font-size:0.76rem; margin-top:0.3rem;">
-                {{ m.latest_price_date }} • {{ m.prices[0].source }}
+                {{ m.latest_price_date }}
               </div>
             {% else %}
               <p class="muted" style="font-size:0.82rem; margin:0.35rem 0;">{{ t('market.no_live_prices_for_mandi') }}</p>
@@ -154,7 +154,6 @@
   <div class="card">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
       <h2 class="card-title" style="margin:0;"><i data-lucide="landmark" class="icon" style="color:var(--accent);"></i> {{ t('market.mandi_tab') }}</h2>
-      <span class="badge badge-info">{{ t('dashboard.source_label') }}</span>
     </div>
     {% if mandi_prices %}
       <div class="table-wrap">
@@ -165,7 +164,7 @@
               <th>{{ t('market.market_name') }}</th>
               <th>{{ t('market.min_price') }} / {{ t('market.max_price') }}</th>
               <th>{{ t('market.modal_price') }}</th>
-              <th>{{ t('dashboard.source_label') }}</th>
+              <th>{{ t('dashboard.updated_label') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -176,7 +175,6 @@
                 <td>{{ m.min_price or '-' }} – {{ m.max_price or '-' }}</td>
                 <td><strong>{{ m.modal_price }} {{ m.unit }}</strong></td>
                 <td>
-                  {{ m.source }}<br>
                   <span class="muted">{{ m.price_date }} ({{ m.update_frequency }})</span>
                   {% if m.id in mandi_outdated_ids %}<br><span class="badge badge-warning">{{ t('market.outdated_badge') }}</span>{% endif %}
                 </td>

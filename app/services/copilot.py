@@ -273,9 +273,14 @@ def answer_knowledge_question(
                 f"Trusted reference context:\n{kb_context}\n\nFarmer question: {cleaned}"
             )
             client = genai.Client(api_key=gemini_api_key)
-            resp = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
-            if getattr(resp, "text", None):
-                llm_answer = resp.text.strip()
+            for model_name in ("gemini-3.5-flash-lite", "gemini-2.5-flash"):
+                try:
+                    resp = client.models.generate_content(model=model_name, contents=prompt)
+                    if getattr(resp, "text", None):
+                        llm_answer = resp.text.strip()
+                        break
+                except Exception:
+                    continue
         except Exception:
             llm_answer = None
 
