@@ -62,10 +62,13 @@ def create_app(config_name: str | None = None) -> Flask:
                 return
             from sqlalchemy import inspect
 
-            if not inspect(db.engine).has_table("users"):
+            insp = inspect(db.engine)
+            if not insp.has_table("users"):
                 db.create_all()
                 ensure_starter_disease_kb()
                 ensure_starter_knowledge_articles()
+            elif not insp.has_table("shop_inventories") or not insp.has_table("stock_history"):
+                db.create_all()
             _db_init_done = True
 
     from app.auth.routes import auth_bp
