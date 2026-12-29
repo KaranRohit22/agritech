@@ -152,3 +152,31 @@ def test_risk_engine_crop_advisor_and_knowledge_assistant(app):
     )
     assert len(advice["suggestions"]) >= 1
     assert any("Simulated" in lim for lim in advice["limitations"])
+
+
+def test_remote_huggingface_yolo_inference(app):
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 64), color=(34, 139, 34)).save(buf, format="JPEG")
+    img_bytes = buf.getvalue()
+
+    mock_resp = MagicMock()
+    mock_resp.raise_for_status.return_value = None
+    mock_resp.json.return_value = {"predicted_class": "Tomato___Early_blight", "confidence": 0.912}
+
+    with patch("requests.post", return_value=mock_resp) as post_mock:
+        out = run_plant_disease_inference(
+            raw_bytes=img_bytes,
+            model_path="",
+            remote_url="https://example-user-agritech.hf.space",
+            remote_token="secret-tok",
+            confidence_threshold=0.55,
+            uncertain_threshold=0.35,
+        )
+    assert out["ok"] is True
+    assert out["inference_mode"] == "yolo_remote"
+    assert out["status"] == "identified"
+    assert out["predicted_class"] == "tomato_early_blight"
+    assert out["confidence"] == 0.912
+    assert post_mock.call_args.args[0] == "https://example-user-agritech.hf.space/predict"
+    assert post_mock.call_args.kwargs["headers"]["X-API-Token"] == "secret-tok"
+

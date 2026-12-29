@@ -66,6 +66,8 @@ class Config:
 
     YOLO_MODEL_PATH = os.getenv("YOLO_MODEL_PATH", "")
     YOLO_CLASS_MAP_PATH = os.getenv("YOLO_CLASS_MAP_PATH", "")
+    YOLO_REMOTE_URL = os.getenv("YOLO_REMOTE_URL", "").strip()
+    YOLO_REMOTE_TOKEN = os.getenv("YOLO_REMOTE_TOKEN", "").strip()
     YOLO_CONFIDENCE_THRESHOLD = float(os.getenv("YOLO_CONFIDENCE_THRESHOLD", "0.55"))
     YOLO_UNCERTAIN_THRESHOLD = float(os.getenv("YOLO_UNCERTAIN_THRESHOLD", "0.35"))
 

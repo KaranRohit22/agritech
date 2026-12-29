@@ -177,6 +177,133 @@ def normalize_class_label(raw_label: str) -> str:
     return raw_label.strip().replace("___", "_").replace(" ", "_").lower()
 
 
+def _format_candidates_result(
+    candidates: list[dict[str, Any]],
+    confidence_threshold: float,
+    uncertain_threshold: float,
+    inference_mode: str = "yolo11m",
+) -> dict[str, Any]:
+    """Normalize candidate predictions into identified/uncertain response payload."""
+    if not candidates:
+        return {
+            "ok": True,
+            "inference_mode": inference_mode,
+            "is_demo": False,
+            "status": "uncertain",
+            "predicted_class": None,
+            "display_label": "Uncertain / Unknown",
+            "confidence": 0.0,
+            "top_predictions": [],
+            "uncertain_reason": "No recognizable plant disease pattern detected in this image.",
+        }
+
+    top1 = candidates[0]
+    top2_conf = candidates[1]["confidence"] if len(candidates) > 1 else 0.0
+    margin = top1["confidence"] - top2_conf
+    is_uncertain = (
+        top1["confidence"] < uncertain_threshold
+        or (len(candidates) > 1 and top1["confidence"] < confidence_threshold and margin < 0.15)
+        or top1["class_key"] in {"uncertain", "unknown", ""}
+    )
+
+    if is_uncertain:
+        return {
+            "ok": True,
+            "inference_mode": inference_mode,
+            "is_demo": False,
+            "status": "uncertain",
+            "predicted_class": None if top1["class_key"] in {"uncertain", "unknown", ""} else top1["class_key"],
+            "display_label": "Uncertain / Low-Confidence Screening",
+            "confidence": top1["confidence"],
+            "top_predictions": candidates[:3],
+            "uncertain_reason": "Prediction confidence is too low to reliably identify a condition.",
+        }
+
+    return {
+        "ok": True,
+        "inference_mode": inference_mode,
+        "is_demo": False,
+        "status": "identified",
+        "predicted_class": top1["class_key"],
+        "display_label": top1["label"],
+        "confidence": top1["confidence"],
+        "top_predictions": candidates[:3],
+        "uncertain_reason": None,
+    }
+
+
+def _run_remote_yolo_inference(
+    raw_bytes: bytes,
+    remote_url: str,
+    remote_token: str = "",
+    class_map_path: str = "",
+    confidence_threshold: float = 0.55,
+    uncertain_threshold: float = 0.35,
+) -> dict[str, Any]:
+    """Call hosted Hugging Face / external YOLO inference endpoint."""
+    import requests
+
+    endpoint = remote_url.strip().rstrip("/")
+    if not endpoint.endswith("/predict"):
+        endpoint = f"{endpoint}/predict"
+
+    headers: dict[str, str] = {}
+    if remote_token:
+        headers["X-API-Token"] = remote_token
+        headers["Authorization"] = f"Bearer {remote_token}"
+
+    try:
+        resp = requests.post(
+            endpoint,
+            files={"file": ("leaf.jpg", raw_bytes, "image/jpeg")},
+            headers=headers,
+            timeout=25,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+    except requests.RequestException as exc:
+        return {
+            "ok": False,
+            "error": f"Remote plant disease AI service is temporarily unreachable ({type(exc).__name__}).",
+        }
+    except ValueError:
+        return {
+            "ok": False,
+            "error": "Remote plant disease AI service returned an invalid response.",
+        }
+
+    class_map = _load_class_map(class_map_path)
+    candidates: list[dict[str, Any]] = []
+
+    if isinstance(data.get("top_predictions"), list) and data["top_predictions"]:
+        for item in data["top_predictions"][:5]:
+            raw_name = str(item.get("class_key") or item.get("label") or "").strip()
+            if not raw_name:
+                continue
+            mapped = class_map.get(raw_name) or raw_name
+            conf = float(item.get("confidence") or 0.0)
+            candidates.append(
+                {
+                    "class_key": normalize_class_label(mapped),
+                    "label": mapped.replace("___", " — ").replace("_", " ").title(),
+                    "confidence": round(conf, 4),
+                }
+            )
+    elif data.get("predicted_class") is not None:
+        raw_name = str(data.get("predicted_class") or "").strip()
+        mapped = class_map.get(raw_name) or raw_name
+        conf = float(data.get("confidence") or 0.0)
+        candidates.append(
+            {
+                "class_key": normalize_class_label(mapped),
+                "label": mapped.replace("___", " — ").replace("_", " ").title(),
+                "confidence": round(conf, 4),
+            }
+        )
+
+    return _format_candidates_result(candidates, confidence_threshold, uncertain_threshold, inference_mode="yolo_remote")
+
+
 def run_plant_disease_inference(
     raw_bytes: bytes,
     model_path: str,
@@ -184,9 +311,11 @@ def run_plant_disease_inference(
     confidence_threshold: float = 0.55,
     uncertain_threshold: float = 0.35,
     demo_mode: bool = False,
+    remote_url: str = "",
+    remote_token: str = "",
 ) -> dict[str, Any]:
-    """Run backend YOLO11m inference, or return explicitly marked Demo output if demo_mode=True."""
-    if demo_mode and (not model_path or not Path(model_path).is_file()):
+    """Run backend YOLO11m inference (local .pt or remote Hugging Face endpoint)."""
+    if demo_mode and (not model_path or not Path(model_path).is_file()) and not remote_url:
         return {
             "ok": True,
             "inference_mode": "demo",
@@ -203,6 +332,16 @@ def run_plant_disease_inference(
             "uncertain_reason": None,
         }
 
+    if remote_url and (not model_path or not Path(model_path).is_file()):
+        return _run_remote_yolo_inference(
+            raw_bytes=raw_bytes,
+            remote_url=remote_url,
+            remote_token=remote_token,
+            class_map_path=class_map_path,
+            confidence_threshold=confidence_threshold,
+            uncertain_threshold=uncertain_threshold,
+        )
+
     try:
         model, class_map = get_yolo_model(model_path, class_map_path)
     except (OSError, ImportError) as exc:
@@ -214,7 +353,7 @@ def run_plant_disease_inference(
     if model is None:
         return {
             "ok": False,
-            "error": "YOLO11m model weights are not configured on this server (YOLO_MODEL_PATH). Configure a valid .pt weights path in .env.",
+            "error": "YOLO11m model weights are not configured on this server (YOLO_MODEL_PATH or YOLO_REMOTE_URL).",
         }
 
     with Image.open(io.BytesIO(raw_bytes)) as img:

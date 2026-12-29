@@ -205,6 +205,8 @@ def disease_detect():
         raw_bytes=raw_bytes,
         model_path=current_app.config.get("YOLO_MODEL_PATH", ""),
         class_map_path=current_app.config.get("YOLO_CLASS_MAP_PATH", ""),
+        remote_url=current_app.config.get("YOLO_REMOTE_URL", ""),
+        remote_token=current_app.config.get("YOLO_REMOTE_TOKEN", ""),
         confidence_threshold=current_app.config.get("YOLO_CONFIDENCE_THRESHOLD", 0.55),
         uncertain_threshold=current_app.config.get("YOLO_UNCERTAIN_THRESHOLD", 0.35),
         demo_mode=False,
