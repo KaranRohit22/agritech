@@ -90,6 +90,9 @@ class TreatmentPlan(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
+    analysis = db.relationship("DiseaseAnalysis", foreign_keys=[analysis_id])
+    farm_crop = db.relationship("FarmCrop", foreign_keys=[farm_crop_id])
+
 
 class CropRecommendation(db.Model):
     """Saved crop recommendation session recording exact input provenance and assumptions."""
@@ -189,4 +192,30 @@ class KnowledgeArticle(db.Model):
     source_reference = db.Column(db.String(255), nullable=False)
     is_active = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+
+class DiseaseRiskAlert(db.Model):
+    """Persisted disease-specific environmental risk evaluation linked to scans & weather (#9)."""
+
+    __tablename__ = "disease_risk_alerts"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    analysis_id = db.Column(db.Integer, db.ForeignKey("disease_analyses.id", ondelete="SET NULL"), nullable=True, index=True)
+    farm_crop_id = db.Column(db.Integer, db.ForeignKey("farm_crops.id", ondelete="SET NULL"), nullable=True)
+    disease_key = db.Column(db.String(140), nullable=False, index=True)
+    disease_name = db.Column(db.String(180), nullable=False)
+    crop_name = db.Column(db.String(100), nullable=True)
+    risk_level = db.Column(db.String(20), nullable=False, default="low", index=True)  # low, moderate, high, critical
+    risk_score = db.Column(db.Integer, nullable=False, default=0)
+    reason = db.Column(db.Text, nullable=False)
+    weather_factors_json = db.Column(db.Text, nullable=False, default="{}")
+    preventive_action = db.Column(db.Text, nullable=False)
+    status = db.Column(db.String(20), nullable=False, default="active", index=True)  # active, resolved
+    is_demo = db.Column(db.Boolean, nullable=False, default=False, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+    analysis = db.relationship("DiseaseAnalysis", foreign_keys=[analysis_id])
+    farm_crop = db.relationship("FarmCrop", foreign_keys=[farm_crop_id])
 

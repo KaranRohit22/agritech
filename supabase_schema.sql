@@ -569,3 +569,32 @@ EXCEPTION WHEN duplicate_object THEN
 	NULL;
 END $$;
 
+-- Persisted Disease Risk & Early Warning Alerts linked to AI scans & weather
+CREATE TABLE IF NOT EXISTS disease_risk_alerts (
+	id SERIAL NOT NULL,
+	user_id INTEGER NOT NULL,
+	analysis_id INTEGER,
+	farm_crop_id INTEGER,
+	disease_key VARCHAR(140) NOT NULL,
+	disease_name VARCHAR(180) NOT NULL,
+	crop_name VARCHAR(100),
+	risk_level VARCHAR(20) NOT NULL DEFAULT 'low',
+	risk_score INTEGER NOT NULL DEFAULT 0,
+	reason TEXT NOT NULL,
+	weather_factors_json TEXT NOT NULL DEFAULT '{}',
+	preventive_action TEXT NOT NULL,
+	status VARCHAR(20) NOT NULL DEFAULT 'active',
+	is_demo BOOLEAN NOT NULL DEFAULT FALSE,
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+	updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+	PRIMARY KEY (id),
+	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE,
+	FOREIGN KEY(analysis_id) REFERENCES disease_analyses (id) ON DELETE SET NULL,
+	FOREIGN KEY(farm_crop_id) REFERENCES farm_crops (id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS ix_disease_risk_alerts_user_id ON disease_risk_alerts (user_id);
+CREATE INDEX IF NOT EXISTS ix_disease_risk_alerts_disease_key ON disease_risk_alerts (disease_key);
+CREATE INDEX IF NOT EXISTS ix_disease_risk_alerts_risk_level ON disease_risk_alerts (risk_level);
+CREATE INDEX IF NOT EXISTS ix_disease_risk_alerts_status ON disease_risk_alerts (status);
+

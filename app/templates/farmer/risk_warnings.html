@@ -8,11 +8,20 @@
   </div>
 </div>
 
+{% if not risk.weather_available %}
+  <div class="alert alert-warning" style="margin-bottom:1rem;">
+    {{ t('risk.weather_unavailable_note') }}
+  </div>
+{% endif %}
+
 <div class="grid grid-2">
   <div class="card">
-    <span class="badge badge-{{ 'danger' if risk.level == 'high' else ('warning' if risk.level == 'moderate' else 'success') }}" style="font-size:0.95rem; padding:0.35rem 0.85rem;">
-      {{ t('risk.' + risk.level) }} — {{ risk.score }}%
-    </span>
+    <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+      <span class="badge badge-{{ 'danger' if risk.level in ('high', 'critical') else ('warning' if risk.level == 'moderate' else 'success') }}" style="font-size:0.95rem; padding:0.35rem 0.85rem;">
+        {{ t('risk.' + risk.level) }} — {{ risk.score }}%
+      </span>
+      <span class="badge badge-info">{{ t('risk.estimated_vs_confirmed') }}</span>
+    </div>
     <h2 class="card-title" style="margin-top:0.85rem;">{{ t('risk.action_advice') }}</h2>
     <p>{{ risk.advice }}</p>
     <h3>{{ t('risk.triggers') }}</h3>
@@ -36,5 +45,36 @@
     {% endif %}
   </div>
 </div>
-{% endblock %}
 
+{% if parsed_alerts %}
+  <div class="card" style="margin-top:1rem;">
+    <h2 class="card-title">{{ t('risk.disease_alerts_title') }}</h2>
+    <div class="grid grid-2">
+      {% for alert, wf in parsed_alerts %}
+        <div style="padding:0.85rem; border:1px solid var(--border-color); border-radius:var(--radius-md);">
+          <div style="display:flex; justify-content:space-between; gap:0.5rem; align-items:center; flex-wrap:wrap; margin-bottom:0.4rem;">
+            <strong>{{ alert.disease_name }}</strong>
+            <span class="badge badge-{{ 'danger' if alert.risk_level in ('high', 'critical') else ('warning' if alert.risk_level == 'moderate' else 'success') }}">
+              {{ t('risk.' + alert.risk_level) }} ({{ alert.risk_score }}%)
+            </span>
+          </div>
+          <div class="muted" style="font-size:0.84rem; margin-bottom:0.35rem;">
+            <strong>{{ t('risk.affected_crop') }}:</strong> {{ alert.crop_name or '-' }}
+            {% if wf.get('location') %} · {{ wf.get('location') }}{% endif %}
+          </div>
+          <p style="font-size:0.88rem; margin:0.25rem 0;"><strong>{{ t('risk.reason_label') }}:</strong> {{ alert.reason }}</p>
+          {% if wf.get('weather_available') %}
+            <p class="muted" style="font-size:0.82rem; margin:0.2rem 0;">
+              {{ wf.get('temperature_c') }}°C · {{ wf.get('humidity_pct') }}% RH · {{ wf.get('precip_probability') }}% rain
+            </p>
+          {% endif %}
+          <p style="font-size:0.88rem; margin:0.35rem 0 0;"><strong>{{ t('risk.preventive_action') }}:</strong> {{ alert.preventive_action }}</p>
+          <div class="muted" style="font-size:0.78rem; margin-top:0.35rem;">
+            {{ alert.updated_at.strftime('%d %b %Y %H:%M UTC') }}
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

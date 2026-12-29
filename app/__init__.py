@@ -67,7 +67,7 @@ def create_app(config_name: str | None = None) -> Flask:
                 db.create_all()
                 ensure_starter_disease_kb()
                 ensure_starter_knowledge_articles()
-            elif not insp.has_table("shop_inventories") or not insp.has_table("stock_history"):
+            elif not insp.has_table("shop_inventories") or not insp.has_table("stock_history") or not insp.has_table("disease_risk_alerts"):
                 db.create_all()
             _db_init_done = True
 

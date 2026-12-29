@@ -186,6 +186,9 @@
     "warnings": "Safety Warnings & Precautions",
     "consult_expert": "Consult a qualified agricultural officer or agronomist before applying regulated crop chemicals.",
     "create_plan": "Start Recovery Planner",
+    "view_auto_plan": "View Auto-Generated Recovery Plan",
+    "select_crop": "Crop / Plot (Optional)",
+    "auto_detect_crop": "Auto-detect from prediction",
     "print_report": "Print / Save Report"
   },
   "planner": {
@@ -194,7 +197,10 @@
     "step_done": "Completed",
     "step_pending": "Pending",
     "toggle_step": "Toggle Step",
-    "no_plans": "No active recovery plans yet. Run a disease scan to create one."
+    "no_plans": "No active recovery plans yet. Run a disease scan to create one.",
+    "ai_explanation_badge": "AI-Generated Explanation",
+    "weather_adjusted_badge": "Weather-Adjusted Guidance",
+    "verified_badge": "Verified Guidance"
   },
   "risk": {
     "title": "Disease Risk & Early Warning System",
@@ -202,8 +208,15 @@
     "low": "Low Risk",
     "moderate": "Moderate Risk",
     "high": "High Risk",
+    "critical": "Critical Risk",
     "triggers": "Trigger Factors",
-    "action_advice": "Recommended Preventive Action"
+    "action_advice": "Recommended Preventive Action",
+    "weather_unavailable_note": "Live weather data is currently unavailable. Environmental spread alerts are paused until weather data is available.",
+    "estimated_vs_confirmed": "Estimated Spread Risk (separate from AI confidence)",
+    "disease_alerts_title": "Disease-Specific Early Warning Alerts",
+    "affected_crop": "Affected Crop",
+    "reason_label": "Reason",
+    "preventive_action": "Preventive Action"
   },
   "crop": {
     "title": "Smart Crop Recommendation",

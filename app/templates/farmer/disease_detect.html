@@ -23,6 +23,17 @@
       </label>
       <input id="plant_image" name="plant_image" type="file" accept=".jpg,.jpeg,.png,.webp" required style="margin-top:0.35rem;">
     </div>
+    {% if active_crops %}
+      <div class="form-group" style="max-width:24rem;">
+        <label for="farm_crop_id">{{ t('disease.select_crop') }}</label>
+        <select id="farm_crop_id" name="farm_crop_id">
+          <option value="">{{ t('disease.auto_detect_crop') }}</option>
+          {% for fc in active_crops %}
+            <option value="{{ fc.id }}">{{ fc.crop_name }} ({{ fc.growth_stage or fc.season or 'Active' }})</option>
+          {% endfor %}
+        </select>
+      </div>
+    {% endif %}
     <div style="display:flex; gap:1rem; align-items:center; flex-wrap:wrap;">
       <button type="submit" class="btn btn-primary" id="analyze-submit-btn">
         <i data-lucide="scan-search" class="icon"></i>
@@ -107,12 +118,15 @@
   {% if analysis %}
     <div style="margin-top:1rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
       <a class="btn btn-outline btn-sm" href="{{ url_for('farmer.analysis_report', analysis_id=analysis.id) }}"><i data-lucide="printer" class="icon"></i> {{ t('disease.print_report') }}</a>
-      {% if guidance and guidance.class_key != 'healthy_leaf' %}
+      {% if auto_plan %}
+        <a class="btn btn-primary btn-sm" href="{{ url_for('farmer.treatment_planner') }}"><i data-lucide="clipboard-check" class="icon"></i> {{ t('disease.view_auto_plan') }}</a>
+      {% elif guidance and guidance.class_key != 'healthy_leaf' %}
         <form method="post" action="{{ url_for('farmer.create_treatment_plan', analysis_id=analysis.id) }}" style="margin:0;">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="clipboard-check" class="icon"></i> {{ t('disease.create_plan') }}</button>
         </form>
       {% endif %}
+      <a class="btn btn-outline btn-sm" href="{{ url_for('farmer.risk_warnings') }}"><i data-lucide="shield-alert" class="icon"></i> {{ t('nav.risk_alerts') }}</a>
     </div>
   {% endif %}
 </div>

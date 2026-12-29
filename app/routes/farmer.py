@@ -186,9 +186,12 @@ def crops():
 def disease_detect():
     ensure_starter_disease_kb()
     lang = get_current_language()
+    user = g.current_user
+    farms = Farm.query.filter_by(farmer_id=user.id).all()
+    active_crops = FarmCrop.query.filter_by(farmer_id=user.id, status="active").all()
 
     if request.method == "GET":
-        return render_template("farmer/disease_detect.html", result=None, guidance=None)
+        return render_template("farmer/disease_detect.html", result=None, guidance=None, farms=farms, active_crops=active_crops)
 
     file_obj = request.files.get("plant_image")
     max_bytes = current_app.config["MAX_UPLOAD_MB"] * 1024 * 1024
@@ -199,7 +202,7 @@ def disease_detect():
     )
     if not validation.valid or raw_bytes is None:
         flash(validation.error_message or "Invalid image upload.", "error")
-        return render_template("farmer/disease_detect.html", result=None, guidance=None), 400
+        return render_template("farmer/disease_detect.html", result=None, guidance=None, farms=farms, active_crops=active_crops), 400
 
     inference = run_plant_disease_inference(
         raw_bytes=raw_bytes,
@@ -213,16 +216,21 @@ def disease_detect():
     )
     if not inference.get("ok"):
         flash(inference.get("error", "Inference unavailable."), "warning")
-        return render_template("farmer/disease_detect.html", result=None, guidance=None), 503
+        return render_template("farmer/disease_detect.html", result=None, guidance=None, farms=farms, active_crops=active_crops), 503
 
-    farm_id, farm_ok = _validate_owned_farm_id(g.current_user.id, request.form.get("farm_id", type=int))
+    farm_id, farm_ok = _validate_owned_farm_id(user.id, request.form.get("farm_id", type=int))
     if not farm_ok:
         flash("Selected farm plot was not found in your account.", "error")
-        return render_template("farmer/disease_detect.html", result=None, guidance=None), 400
+        return render_template("farmer/disease_detect.html", result=None, guidance=None, farms=farms, active_crops=active_crops), 400
+
+    req_crop_id = request.form.get("farm_crop_id", type=int)
+    selected_crop = FarmCrop.query.filter_by(id=req_crop_id, farmer_id=user.id).first() if req_crop_id else None
+    if selected_crop and not farm_id:
+        farm_id = selected_crop.farm_id
 
     saved_name = save_uploaded_image(raw_bytes, current_app.config["UPLOAD_FOLDER"], file_obj.filename or "leaf.jpg")
     analysis = DiseaseAnalysis(
-        user_id=g.current_user.id,
+        user_id=user.id,
         farm_id=farm_id,
         image_filename=saved_name,
         image_quality_status=validation.quality_status,
@@ -232,11 +240,11 @@ def disease_detect():
         top_predictions_json=json.dumps(inference.get("top_predictions", [])),
         status=inference["status"],
         inference_mode=inference["inference_mode"],
-        is_demo=bool(inference["is_demo"] or g.current_user.is_demo),
+        is_demo=bool(inference["is_demo"] or user.is_demo),
     )
     db.session.add(analysis)
     log_farming_activity(
-        g.current_user.id,
+        user.id,
         "scan",
         f"Plant scan: {inference.get('display_label')}",
         f"Confidence: {round((inference.get('confidence') or 0) * 100, 1)}%",
@@ -245,12 +253,52 @@ def disease_detect():
     db.session.commit()
 
     guidance = lookup_disease_guidance(inference.get("predicted_class"), lang) if inference["status"] in ("identified", "demo") else None
+
+    # Automatic workflow: Weather -> Treatment & Recovery Plan -> Disease Risk -> Notifications
+    weather = get_weather_for_district(
+        district=user.district,
+        provider_name=current_app.config["WEATHER_PROVIDER"],
+        ttl_minutes=current_app.config["WEATHER_CACHE_TTL_MINUTES"],
+        api_key=current_app.config.get("OPENWEATHER_API_KEY", ""),
+        demo_mode=False,
+    )
+    crop_label = selected_crop.crop_name if selected_crop else (guidance.get("crop_name") if guidance else None)
+    auto_plan = create_treatment_plan_from_analysis(
+        user.id,
+        analysis,
+        lang=lang,
+        weather=weather,
+        crop_name=crop_label,
+        farm_crop_id=selected_crop.id if selected_crop else None,
+        gemini_api_key=current_app.config.get("GEMINI_API_KEY", ""),
+    )
+    if auto_plan:
+        create_notification(
+            user_id=user.id,
+            category="farming_recommendation",
+            severity="info",
+            title=auto_plan.title,
+            message="Recovery plan updated automatically from your latest plant scan.",
+            link_url=url_for("farmer.treatment_planner"),
+            source_label=auto_plan.source_reference,
+            is_demo=auto_plan.is_demo,
+            dedupe_hours=12,
+        )
+
+    recent_scans = DiseaseAnalysis.query.filter_by(user_id=user.id).order_by(DiseaseAnalysis.created_at.desc()).limit(5).all()
+    risk = assess_disease_risk(user, weather, active_crops, recent_scans, lang=lang, dispatch_notifications=True)
+    db.session.commit()
+
     return render_template(
         "farmer/disease_detect.html",
         result=inference,
         validation=validation,
         analysis=analysis,
         guidance=guidance,
+        auto_plan=auto_plan,
+        risk=risk,
+        farms=farms,
+        active_crops=active_crops,
     )
 
 
@@ -266,15 +314,29 @@ def treatment_planner():
 @farmer_bp.route("/treatment-planner/create/<int:analysis_id>", methods=["POST"])
 @role_required("farmer")
 def create_treatment_plan(analysis_id: int):
-    analysis = DiseaseAnalysis.query.filter_by(id=analysis_id, user_id=g.current_user.id).first_or_404()
+    user = g.current_user
+    analysis = DiseaseAnalysis.query.filter_by(id=analysis_id, user_id=user.id).first_or_404()
     lang = get_current_language()
-    plan = create_treatment_plan_from_analysis(g.current_user.id, analysis, lang=lang)
+    weather = get_weather_for_district(
+        district=user.district,
+        provider_name=current_app.config["WEATHER_PROVIDER"],
+        ttl_minutes=current_app.config["WEATHER_CACHE_TTL_MINUTES"],
+        api_key=current_app.config.get("OPENWEATHER_API_KEY", ""),
+        demo_mode=False,
+    )
+    plan = create_treatment_plan_from_analysis(
+        user.id,
+        analysis,
+        lang=lang,
+        weather=weather,
+        gemini_api_key=current_app.config.get("GEMINI_API_KEY", ""),
+    )
     if not plan:
-        flash("No recovery plan needed or KB entry unavailable for this scan.", "info")
+        flash("Treatment plan cannot be created for uncertain or healthy scans.", "info")
         return redirect(url_for("farmer.treatment_planner"))
 
     create_notification(
-        user_id=g.current_user.id,
+        user_id=user.id,
         category="farming_recommendation",
         severity="info",
         title=plan.title,
@@ -282,7 +344,7 @@ def create_treatment_plan(analysis_id: int):
         link_url=url_for("farmer.treatment_planner"),
         source_label=plan.source_reference,
         is_demo=plan.is_demo,
-        dedupe_hours=0,
+        dedupe_hours=12,
         commit=True,
     )
     flash("Recovery plan created.", "success")
@@ -312,6 +374,8 @@ def toggle_plan_step(plan_id: int, step_idx: int):
 @role_required("farmer")
 def risk_warnings():
     """Disease Risk & Early Warning System (#9)."""
+    from app.models.agriculture import DiseaseRiskAlert
+
     user = g.current_user
     lang = get_current_language()
     weather = get_weather_for_district(
@@ -325,7 +389,28 @@ def risk_warnings():
     recent_scans = DiseaseAnalysis.query.filter_by(user_id=user.id).order_by(DiseaseAnalysis.created_at.desc()).limit(5).all()
     risk = assess_disease_risk(user, weather, active_crops, recent_scans, lang=lang, dispatch_notifications=True)
     db.session.commit()
-    return render_template("farmer/risk_warnings.html", risk=risk, weather=weather, active_crops=active_crops)
+
+    active_alerts = (
+        DiseaseRiskAlert.query.filter_by(user_id=user.id, status="active")
+        .order_by(DiseaseRiskAlert.updated_at.desc())
+        .all()
+    )
+    parsed_alerts = []
+    for alert in active_alerts:
+        try:
+            wf = json.loads(alert.weather_factors_json or "{}")
+        except ValueError:
+            wf = {}
+        parsed_alerts.append((alert, wf))
+
+    return render_template(
+        "farmer/risk_warnings.html",
+        risk=risk,
+        weather=weather,
+        active_crops=active_crops,
+        recent_scans=recent_scans,
+        parsed_alerts=parsed_alerts,
+    )
 
 
 @farmer_bp.route("/weather")
