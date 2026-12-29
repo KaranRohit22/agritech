@@ -180,3 +180,25 @@ def test_remote_huggingface_yolo_inference(app):
     assert post_mock.call_args.args[0] == "https://example-user-agritech.hf.space/predict"
     assert post_mock.call_args.kwargs["headers"]["X-API-Token"] == "secret-tok"
 
+    # Gradio 5 Space SSE format with percentage confidence (0..100)
+    gradio_call_resp = MagicMock()
+    gradio_call_resp.status_code = 200
+    gradio_call_resp.json.return_value = {"event_id": "evt123"}
+    gradio_sse_resp = MagicMock()
+    gradio_sse_resp.raise_for_status.return_value = None
+    gradio_sse_resp.text = (
+        'event: complete\n'
+        'data: [{"predicted_class": "tomato_early_blight", "confidence": 88.5, '
+        '"top_5_predictions": [{"disease": "tomato_early_blight", "confidence": 88.5}, {"disease": "wheat_rust", "confidence": 6.2}]}]\n'
+    )
+    with patch("requests.post", return_value=gradio_call_resp), patch("requests.get", return_value=gradio_sse_resp):
+        g_out = run_plant_disease_inference(
+            raw_bytes=img_bytes,
+            model_path="",
+            remote_url="https://example-user-agritech.hf.space",
+        )
+    assert g_out["ok"] is True
+    assert g_out["status"] == "identified"
+    assert g_out["predicted_class"] == "tomato_early_blight"
+    assert g_out["confidence"] == 0.885
+

@@ -232,6 +232,27 @@ def _format_candidates_result(
     }
 
 
+def _parse_gradio_sse_payload(sse_text: str) -> dict[str, Any] | None:
+    """Extract the JSON object from Gradio 5 SSE `event: complete\\ndata: [...]` output."""
+    import json as _json
+
+    data_line = None
+    for line in sse_text.splitlines():
+        if line.startswith("data:"):
+            data_line = line[5:].strip()
+    if not data_line:
+        return None
+    try:
+        parsed = _json.loads(data_line)
+        if isinstance(parsed, list) and parsed and isinstance(parsed[0], dict):
+            return parsed[0]
+        if isinstance(parsed, dict):
+            return parsed
+    except ValueError:
+        return None
+    return None
+
+
 def _run_remote_yolo_inference(
     raw_bytes: bytes,
     remote_url: str,
@@ -240,64 +261,97 @@ def _run_remote_yolo_inference(
     confidence_threshold: float = 0.55,
     uncertain_threshold: float = 0.35,
 ) -> dict[str, Any]:
-    """Call hosted Hugging Face / external YOLO inference endpoint."""
+    """Call hosted Hugging Face (Gradio 5 or FastAPI /predict) YOLO inference endpoint."""
+    import base64
     import requests
 
-    endpoint = remote_url.strip().rstrip("/")
-    if not endpoint.endswith("/predict"):
-        endpoint = f"{endpoint}/predict"
-
+    base_url = remote_url.strip().rstrip("/")
     headers: dict[str, str] = {}
     if remote_token:
         headers["X-API-Token"] = remote_token
         headers["Authorization"] = f"Bearer {remote_token}"
 
-    try:
-        resp = requests.post(
-            endpoint,
-            files={"file": ("leaf.jpg", raw_bytes, "image/jpeg")},
-            headers=headers,
-            timeout=25,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-    except requests.RequestException as exc:
-        return {
-            "ok": False,
-            "error": f"Remote plant disease AI service is temporarily unreachable ({type(exc).__name__}).",
-        }
-    except ValueError:
-        return {
-            "ok": False,
-            "error": "Remote plant disease AI service returned an invalid response.",
-        }
+    data: dict[str, Any] | None = None
+
+    # 1. Gradio 5 Space API (when URL does not explicitly target /predict)
+    if not base_url.endswith("/predict"):
+        try:
+            b64_img = base64.b64encode(raw_bytes).decode("ascii")
+            call_resp = requests.post(
+                f"{base_url}/gradio_api/call/predict_disease",
+                json={"data": [{"url": f"data:image/jpeg;base64,{b64_img}"}]},
+                headers=headers,
+                timeout=25,
+            )
+            if call_resp.status_code == 200:
+                event_id = (call_resp.json() or {}).get("event_id")
+                if event_id:
+                    res_resp = requests.get(
+                        f"{base_url}/gradio_api/call/predict_disease/{event_id}",
+                        headers=headers,
+                        timeout=25,
+                    )
+                    res_resp.raise_for_status()
+                    data = _parse_gradio_sse_payload(res_resp.text)
+        except requests.RequestException:
+            data = None
+        except ValueError:
+            data = None
+
+    # 2. FastAPI /predict fallback (or explicit /predict URL)
+    if data is None:
+        endpoint = base_url if base_url.endswith("/predict") else f"{base_url}/predict"
+        try:
+            resp = requests.post(
+                endpoint,
+                files={"file": ("leaf.jpg", raw_bytes, "image/jpeg")},
+                headers=headers,
+                timeout=25,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        except requests.RequestException as exc:
+            return {
+                "ok": False,
+                "error": f"Remote plant disease AI service is temporarily unreachable ({type(exc).__name__}).",
+            }
+        except ValueError:
+            return {
+                "ok": False,
+                "error": "Remote plant disease AI service returned an invalid response.",
+            }
 
     class_map = _load_class_map(class_map_path)
     candidates: list[dict[str, Any]] = []
 
-    if isinstance(data.get("top_predictions"), list) and data["top_predictions"]:
-        for item in data["top_predictions"][:5]:
-            raw_name = str(item.get("class_key") or item.get("label") or "").strip()
+    def _norm_conf(val: Any) -> float:
+        c = float(val or 0.0)
+        if c > 1.0:
+            c = c / 100.0
+        return round(max(0.0, min(1.0, c)), 4)
+
+    raw_list = data.get("top_predictions") or data.get("top_5_predictions")
+    if isinstance(raw_list, list) and raw_list:
+        for item in raw_list[:5]:
+            raw_name = str(item.get("class_key") or item.get("disease") or item.get("label") or "").strip()
             if not raw_name:
                 continue
             mapped = class_map.get(raw_name) or raw_name
-            conf = float(item.get("confidence") or 0.0)
             candidates.append(
                 {
                     "class_key": normalize_class_label(mapped),
                     "label": mapped.replace("___", " — ").replace("_", " ").title(),
-                    "confidence": round(conf, 4),
+                    "confidence": _norm_conf(item.get("confidence")),
                 }
             )
     elif data.get("predicted_class") is not None:
         raw_name = str(data.get("predicted_class") or "").strip()
         mapped = class_map.get(raw_name) or raw_name
-        conf = float(data.get("confidence") or 0.0)
         candidates.append(
             {
                 "class_key": normalize_class_label(mapped),
                 "label": mapped.replace("___", " — ").replace("_", " ").title(),
-                "confidence": round(conf, 4),
+                "confidence": _norm_conf(data.get("confidence")),
             }
         )
 
