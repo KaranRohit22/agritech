@@ -213,3 +213,84 @@ def test_apmc_dataset_matching_and_nearby_distance(app, client):
     assert j["mandis"][0]["slug"] == "anand-apmc"
 
     assert client.get("/market/mandi/nonexistent-mandi").status_code == 404
+
+
+def test_agmarknet_api_sync_cases_and_filters(app, client):
+    import requests as _req
+    from app.adapters.mandi_adapter import sync_mandi_prices_with_status
+
+    def _resp(status_code=200, json_data=None, json_err=False):
+        r = MagicMock()
+        r.status_code = status_code
+        r.ok = 200 <= status_code < 300
+        if json_err:
+            r.json.side_effect = ValueError("bad json")
+        else:
+            r.json.return_value = json_data or {}
+        return r
+
+    with app.app_context():
+        # 1. Valid records (mixed lowercase & TitleCase fields)
+        valid_payload = {
+            "total": 2,
+            "records": [
+                {
+                    "state": "Gujarat",
+                    "district": "Anand",
+                    "market": "Anand APMC",
+                    "commodity": "Cotton",
+                    "variety": "Shankar-6",
+                    "arrival_date": "30/12/2026",
+                    "min_price": "6800",
+                    "max_price": "7400",
+                    "modal_price": "7150",
+                },
+                {
+                    "State": "Gujarat",
+                    "District": "Rajkot",
+                    "Market": "Gondal APMC",
+                    "Commodity": "Groundnut",
+                    "Variety": "Bold",
+                    "Arrival_Date": "30/12/2026",
+                    "Min_Price": "5500",
+                    "Max_Price": "6200",
+                    "Modal_Price": "5900",
+                },
+            ],
+        }
+        with patch("app.adapters.mandi_adapter.requests.get", return_value=_resp(200, valid_payload)):
+            res = sync_mandi_prices_with_status("valid_key_123", state="Gujarat", district="Anand", commodity="Cotton", force_refresh=True)
+        assert res["synced"] is True
+        assert res["record_count"] == 2
+        assert res["error"] is None
+
+        # 2. Zero records
+        with patch("app.adapters.mandi_adapter.requests.get", return_value=_resp(200, {"records": []})):
+            res_empty = sync_mandi_prices_with_status("valid_key_123", state="Gujarat", district="Kutch", force_refresh=True)
+        assert res_empty["synced"] is False
+        assert "No matching live records" in res_empty["error"]
+
+        # 3. Invalid API key (403)
+        with patch("app.adapters.mandi_adapter.requests.get", return_value=_resp(403, {"error": "Key not authorised"})):
+            res_403 = sync_mandi_prices_with_status("bad_key", state="Gujarat", force_refresh=True)
+        assert res_403["synced"] is False
+        assert "403" in res_403["error"]
+
+        # 4. Unavailable resource (404 primary & fallback)
+        with patch("app.adapters.mandi_adapter.requests.get", return_value=_resp(404)):
+            res_404 = sync_mandi_prices_with_status("valid_key_123", state="Gujarat", force_refresh=True)
+        assert res_404["synced"] is False
+        assert "404" in res_404["error"]
+
+        # 5. Timeout
+        with patch("app.adapters.mandi_adapter.requests.get", side_effect=_req.Timeout("timed out")):
+            res_to = sync_mandi_prices_with_status("valid_key_123", state="Gujarat", force_refresh=True)
+        assert res_to["synced"] is False
+        assert "timed out" in res_to["error"].lower()
+
+    # 6 & 7. Gujarat district & commodity filters on /market
+    r_filt = client.get("/market?state=Gujarat&district=Anand&commodity=Cotton")
+    assert r_filt.status_code == 200
+    assert b"Cotton" in r_filt.data
+    assert b"7150" in r_filt.data
+

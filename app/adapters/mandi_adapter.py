@@ -16,7 +16,10 @@ from app.extensions import db
 from app.models.agriculture import MandiPriceCache, MandiPriceHistory
 
 APMC_DATASET_PATH = Path(__file__).resolve().parent.parent / "data" / "apmc_mandis.json"
-AGMARKNET_RESOURCE_URL = "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070"
+AGMARKNET_RESOURCE_ID = "9ef84268-d588-465a-a308-a864a43d0070"
+AGMARKNET_FALLBACK_RESOURCE_ID = "35985678-0d79-46b4-9ed6-6f13308a1d24"
+AGMARKNET_RESOURCE_URL = f"https://api.data.gov.in/resource/{AGMARKNET_RESOURCE_ID}"
+AGMARKNET_FALLBACK_URL = f"https://api.data.gov.in/resource/{AGMARKNET_FALLBACK_RESOURCE_ID}"
 OUTDATED_AFTER_HOURS = 48
 
 
@@ -110,6 +113,111 @@ def match_mandi_location(market_name: str, district: str = "", state: str = "") 
     return None
 
 
+def _rec_field(rec: dict[str, Any], *keys: str) -> Any:
+    """Read field from a data.gov.in record supporting both lowercase and TitleCase schemas."""
+    for key in keys:
+        if key in rec and rec[key] not in (None, ""):
+            return rec[key]
+    return None
+
+
+def _fetch_agmarknet_records(
+    api_key: str,
+    state: str | None = None,
+    district: str | None = None,
+    commodity: str | None = None,
+    max_pages: int = 2,
+    timeout_sec: int = 15,
+) -> tuple[list[dict[str, Any]] | None, str | None]:
+    """Fetch records from official data.gov.in AGMARKNET API with pagination and resource fallback."""
+    headers = {
+        "User-Agent": "AgriTech/1.0 (+https://agritech-pi-orcin.vercel.app)",
+        "Accept": "application/json",
+    }
+    base_params: dict[str, Any] = {
+        "api-key": api_key,
+        "format": "json",
+        "limit": 100,
+    }
+    if state:
+        base_params["filters[state]"] = state.strip()
+    if district:
+        base_params["filters[district]"] = district.strip()
+    if commodity:
+        base_params["filters[commodity]"] = commodity.strip()
+
+    urls = (AGMARKNET_RESOURCE_URL, AGMARKNET_FALLBACK_URL)
+    last_error: str | None = None
+
+    for idx, url in enumerate(urls):
+        all_records: list[dict[str, Any]] = []
+        failed_for_url = False
+        for page in range(max_pages):
+            params = dict(base_params, offset=page * 100)
+            try:
+                resp = requests.get(url, params=params, headers=headers, timeout=timeout_sec)
+            except requests.Timeout:
+                last_error = "AGMARKNET (data.gov.in) request timed out. Please try refreshing again."
+                failed_for_url = True
+                break
+            except requests.RequestException:
+                last_error = "AGMARKNET (data.gov.in) temporarily unreachable. Showing cached data if available."
+                failed_for_url = True
+                break
+
+            status_code = getattr(resp, "status_code", 200)
+            if isinstance(status_code, int):
+                if status_code in (401, 403):
+                    return None, "AGMARKNET API key rejected (HTTP 403: Key not authorised). Verify your data.gov.in MANDI_API_KEY in environment variables."
+                if status_code in (404, 410):
+                    last_error = f"AGMARKNET dataset resource unavailable (HTTP {status_code})."
+                    failed_for_url = True
+                    break
+                if status_code >= 500:
+                    last_error = f"AGMARKNET (data.gov.in) server error (HTTP {status_code}). Showing cached data if available."
+                    failed_for_url = True
+                    break
+                if not (200 <= status_code < 300):
+                    last_error = f"AGMARKNET request failed (HTTP {status_code})."
+                    failed_for_url = True
+                    break
+            else:
+                try:
+                    resp.raise_for_status()
+                except requests.RequestException as exc:
+                    last_error = f"AGMARKNET request failed ({type(exc).__name__})."
+                    failed_for_url = True
+                    break
+
+            try:
+                payload = resp.json()
+            except ValueError:
+                return None, "AGMARKNET returned an invalid JSON response."
+
+            if isinstance(payload, dict) and payload.get("error"):
+                err_msg = str(payload.get("error"))
+                if "authori" in err_msg.lower() or "key" in err_msg.lower():
+                    return None, f"AGMARKNET API key rejected: {err_msg}."
+                return None, f"AGMARKNET error: {err_msg}"
+
+            page_records = payload.get("records") if isinstance(payload, dict) else None
+            if not isinstance(page_records, list):
+                return None, "AGMARKNET returned an unexpected response structure."
+
+            all_records.extend(page_records)
+            total = int(payload.get("total") or 0) if str(payload.get("total") or "").isdigit() else 0
+            if len(page_records) < 100 or (total and len(all_records) >= total):
+                break
+
+        if not failed_for_url:
+            return all_records, None
+        # Only try fallback resource on 404/unavailable/5xx
+        if idx == 0:
+            continue
+
+    return None, last_error or "AGMARKNET (data.gov.in) temporarily unreachable. Showing cached data if available."
+
+
 def sync_mandi_prices_with_status(
     api_key: str,
     state: str | None = "Gujarat",
@@ -119,6 +227,7 @@ def sync_mandi_prices_with_status(
     force_refresh: bool = False,
 ) -> dict[str, Any]:
     """Fetch official AGMARKNET records from data.gov.in with deduplicated caching and status metadata."""
+    clean_key = (api_key or "").strip().strip('"').strip("'")
     now = _utcnow()
     latest = (
         MandiPriceCache.query.filter_by(is_demo=False)
@@ -127,7 +236,7 @@ def sync_mandi_prices_with_status(
     )
     existing_count = MandiPriceCache.query.filter_by(is_demo=False).count()
 
-    if not api_key:
+    if not clean_key:
         return {
             "configured": False,
             "synced": False,
@@ -137,7 +246,12 @@ def sync_mandi_prices_with_status(
             "error": None,
         }
 
-    if not force_refresh and latest and latest.fetched_at > now - timedelta(minutes=ttl_minutes):
+    # Check if cache is fresh AND has records for the requested filter
+    cache_covers_filter = True
+    if district or commodity:
+        cache_covers_filter = len(get_mandi_prices(district=district, commodity=commodity, state=state, include_demo=False)) > 0
+
+    if not force_refresh and cache_covers_filter and latest and latest.fetched_at > now - timedelta(minutes=ttl_minutes):
         return {
             "configured": True,
             "synced": True,
@@ -147,49 +261,52 @@ def sync_mandi_prices_with_status(
             "error": None,
         }
 
-    params: dict[str, Any] = {
-        "api-key": api_key,
-        "format": "json",
-        "limit": 100,
-    }
-    if state:
-        params["filters[state]"] = state.strip()
-    if district:
-        params["filters[district]"] = district.strip()
-    if commodity:
-        params["filters[commodity]"] = commodity.strip()
+    records, fetch_error = _fetch_agmarknet_records(
+        api_key=clean_key,
+        state=state,
+        district=district,
+        commodity=commodity,
+    )
+    if fetch_error is not None or records is None:
+        return {
+            "configured": True,
+            "synced": False,
+            "is_stale": latest is not None,
+            "last_fetched": latest.fetched_at.strftime("%Y-%m-%d %H:%M UTC") if latest else None,
+            "record_count": existing_count,
+            "error": fetch_error,
+        }
+
+    if not records:
+        return {
+            "configured": True,
+            "synced": False,
+            "is_stale": latest is not None and is_record_outdated(latest.price_date, latest.fetched_at),
+            "last_fetched": latest.fetched_at.strftime("%Y-%m-%d %H:%M UTC") if latest else None,
+            "record_count": existing_count,
+            "error": "No matching live records returned by AGMARKNET for this filter.",
+        }
 
     try:
-        resp = requests.get(AGMARKNET_RESOURCE_URL, params=params, timeout=8)
-        resp.raise_for_status()
-        records = resp.json().get("records") or []
-        if not records:
-            return {
-                "configured": True,
-                "synced": False,
-                "is_stale": latest is not None and is_record_outdated(latest.price_date, latest.fetched_at),
-                "last_fetched": latest.fetched_at.strftime("%Y-%m-%d %H:%M UTC") if latest else None,
-                "record_count": existing_count,
-                "error": "No matching live records returned by AGMARKNET for this filter.",
-            }
-
         saved = 0
         for rec in records:
             try:
-                modal = float(rec.get("modal_price") or 0)
+                modal = float(_rec_field(rec, "modal_price", "Modal_Price") or 0)
                 if modal <= 0:
                     continue
-                min_p = float(rec["min_price"]) if rec.get("min_price") not in (None, "") else None
-                max_p = float(rec["max_price"]) if rec.get("max_price") not in (None, "") else None
+                min_raw = _rec_field(rec, "min_price", "Min_Price")
+                max_raw = _rec_field(rec, "max_price", "Max_Price")
+                min_p = float(min_raw) if min_raw is not None else None
+                max_p = float(max_raw) if max_raw is not None else None
             except (TypeError, ValueError):
                 continue
 
-            rec_commodity = str(rec.get("commodity") or "").strip()
-            rec_market = str(rec.get("market") or "").strip()
-            rec_district = str(rec.get("district") or district or state or "").strip()
-            rec_state = str(rec.get("state") or state or "").strip()
-            rec_variety = str(rec.get("variety") or "").strip() or None
-            raw_date = str(rec.get("arrival_date") or now.strftime("%Y-%m-%d")).strip()
+            rec_commodity = str(_rec_field(rec, "commodity", "Commodity") or "").strip()
+            rec_market = str(_rec_field(rec, "market", "Market") or "").strip()
+            rec_district = str(_rec_field(rec, "district", "District") or district or state or "").strip()
+            rec_state = str(_rec_field(rec, "state", "State") or state or "").strip()
+            rec_variety = str(_rec_field(rec, "variety", "Variety") or "").strip() or None
+            raw_date = str(_rec_field(rec, "arrival_date", "Arrival_Date") or now.strftime("%Y-%m-%d")).strip()
             parsed_dt = parse_price_date(raw_date)
             p_date = parsed_dt.strftime("%Y-%m-%d") if parsed_dt else raw_date
 
@@ -262,7 +379,7 @@ def sync_mandi_prices_with_status(
             "is_stale": False,
             "last_fetched": now.strftime("%Y-%m-%d %H:%M UTC"),
             "record_count": new_count,
-            "error": None,
+            "error": None if saved > 0 else "AGMARKNET returned records without valid modal prices.",
         }
     except Exception:
         db.session.rollback()
@@ -272,7 +389,7 @@ def sync_mandi_prices_with_status(
             "is_stale": latest is not None,
             "last_fetched": latest.fetched_at.strftime("%Y-%m-%d %H:%M UTC") if latest else None,
             "record_count": existing_count,
-            "error": "AGMARKNET (data.gov.in) temporarily unreachable. Showing cached data if available.",
+            "error": "Failed to save AGMARKNET mandi records to database.",
         }
 
 
