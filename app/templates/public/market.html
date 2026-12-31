@@ -150,51 +150,157 @@
 </div>
 {% endif %}
 
-<div class="grid grid-2">
-  <div class="card">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
-      <h2 class="card-title" style="margin:0;"><i data-lucide="landmark" class="icon" style="color:var(--accent);"></i> {{ t('market.mandi_tab') }}</h2>
+<!-- Agricultural Market Explorer: Government Mandi Rates -->
+<section class="market-explorer" aria-label="{{ t('market.mandi_tab') }}">
+  <div class="explorer-header">
+    <div>
+      <span class="badge badge-success" style="margin-bottom:0.35rem;">{{ t('market.explorer_badge') }}</span>
+      <h2 class="card-title" style="margin:0; font-size:1.3rem;">
+        <i data-lucide="landmark" class="icon" style="color:var(--accent);"></i> {{ t('market.mandi_tab') }}
+      </h2>
     </div>
-    {% if mandi_prices %}
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{{ t('market.commodity') }}</th>
-              <th>{{ t('market.market_name') }}</th>
-              <th>{{ t('market.min_price') }} / {{ t('market.max_price') }}</th>
-              <th>{{ t('market.modal_price') }}</th>
-              <th>{{ t('dashboard.updated_label') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for m in mandi_prices %}
-              <tr>
-                <td><strong>{{ m.commodity }}</strong>{% if m.variety %}<br><span class="muted">{{ m.variety }}</span>{% endif %}</td>
-                <td>{{ m.market_name }}<br><span class="muted">{{ m.district }}, {{ m.state }}</span></td>
-                <td>{{ m.min_price or '-' }} – {{ m.max_price or '-' }}</td>
-                <td><strong>{{ m.modal_price }} {{ m.unit }}</strong></td>
-                <td>
-                  <span class="muted">{{ m.price_date }} ({{ m.update_frequency }})</span>
-                  {% if m.id in mandi_outdated_ids %}<br><span class="badge badge-warning">{{ t('market.outdated_badge') }}</span>{% endif %}
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    {% else %}
-      <div class="empty-state"><p class="muted">{{ t('dashboard.no_data') }}</p></div>
-    {% endif %}
+    <div class="explorer-source-pill">
+      <span class="explorer-source-dot" aria-hidden="true"></span>
+      <span>{{ t('market.official_source') }}</span>
+      {% if sync_status and sync_status.last_fetched %}
+        <span class="muted" style="font-weight:500;">· {{ sync_status.last_fetched }}</span>
+      {% endif %}
+    </div>
   </div>
 
-  <div class="card">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
-      <h2 class="card-title" style="margin:0;"><i data-lucide="handshake" class="icon" style="color:var(--accent);"></i> {{ t('market.buyer_tab') }}</h2>
-      <span class="badge badge-success">{{ t('status.approved') }}</span>
+  <div class="explorer-toolbar">
+    <div class="explorer-search-wrap">
+      <span class="explorer-search-icon"><i data-lucide="search" class="icon"></i></span>
+      <input
+        type="search"
+        id="explorer-search-input"
+        class="explorer-search-input"
+        placeholder="{{ t('market.search_placeholder') }}"
+        aria-label="{{ t('market.search_placeholder') }}"
+      >
     </div>
-    {% if buyer_offers %}
-      <div class="grid" style="gap:0.75rem;">
+
+    <div class="explorer-chips" role="tablist" aria-label="{{ t('shops.category') }}">
+      <button type="button" class="explorer-chip active" data-cat="all">{{ t('market.cat_all') }}</button>
+      <button type="button" class="explorer-chip" data-cat="grains">{{ t('market.cat_grains') }}</button>
+      <button type="button" class="explorer-chip" data-cat="pulses">{{ t('market.cat_pulses') }}</button>
+      <button type="button" class="explorer-chip" data-cat="oilseeds">{{ t('market.cat_oilseeds') }}</button>
+      <button type="button" class="explorer-chip" data-cat="vegetables">{{ t('market.cat_vegetables') }}</button>
+      <button type="button" class="explorer-chip" data-cat="fruits">{{ t('market.cat_fruits') }}</button>
+      <button type="button" class="explorer-chip" data-cat="spices">{{ t('market.cat_spices') }}</button>
+      <button type="button" class="explorer-chip" data-cat="cash">{{ t('market.cat_cash') }}</button>
+    </div>
+  </div>
+
+  <div id="explorer-skeletons" class="explorer-grid" style="display:none; margin-bottom:1rem;">
+    {% for _ in range(3) %}
+      <div class="mandi-rate-card">
+        <div class="skeleton" style="width:65%; height:1.1rem;"></div>
+        <div class="skeleton" style="width:100%; height:2.6rem;"></div>
+        <div class="skeleton" style="width:80%; height:0.9rem;"></div>
+      </div>
+    {% endfor %}
+  </div>
+
+  {% if mandi_prices %}
+    <div id="explorer-cards-grid" class="explorer-grid">
+      {% for m in mandi_prices %}
+        {% set cname = (m.commodity or '')|lower %}
+        {% if 'wheat' in cname or 'rice' in cname or 'paddy' in cname or 'maize' in cname or 'bajra' in cname or 'jowar' in cname or 'barley' in cname %}
+          {% set cat = 'grains' %}
+        {% elif 'gram' in cname or 'tur' in cname or 'arhar' in cname or 'moong' in cname or 'urad' in cname or 'lentil' in cname or 'masoor' in cname or 'pea' in cname %}
+          {% set cat = 'pulses' %}
+        {% elif 'groundnut' in cname or 'soy' in cname or 'mustard' in cname or 'sesame' in cname or 'castor' in cname or 'sunflower' in cname %}
+          {% set cat = 'oilseeds' %}
+        {% elif 'tomato' in cname or 'onion' in cname or 'potato' in cname or 'brinjal' in cname or 'cabbage' in cname or 'cauliflower' in cname or 'bhindi' in cname or 'okra' in cname or 'chilli' in cname or 'garlic' in cname %}
+          {% set cat = 'vegetables' %}
+        {% elif 'mango' in cname or 'banana' in cname or 'apple' in cname or 'orange' in cname or 'pomegranate' in cname or 'grapes' in cname or 'papaya' in cname %}
+          {% set cat = 'fruits' %}
+        {% elif 'cumin' in cname or 'jeera' in cname or 'coriander' in cname or 'turmeric' in cname or 'fennel' in cname or 'fenugreek' in cname or 'ginger' in cname %}
+          {% set cat = 'spices' %}
+        {% elif 'cotton' in cname or 'sugarcane' in cname or 'tobacco' in cname or 'jute' in cname %}
+          {% set cat = 'cash' %}
+        {% else %}
+          {% set cat = 'other' %}
+        {% endif %}
+        <article
+          class="mandi-rate-card"
+          data-cat="{{ cat }}"
+          data-search="{{ (m.commodity ~ ' ' ~ (m.variety or '') ~ ' ' ~ m.market_name ~ ' ' ~ m.district ~ ' ' ~ m.state)|lower }}"
+        >
+          <div>
+            <div class="mandi-card-top">
+              <div>
+                <h3 class="mandi-crop-name">{{ m.commodity }}</h3>
+                <div class="mandi-variety">{{ m.variety or '-' }}</div>
+              </div>
+              {% if m.id in mandi_outdated_ids %}
+                <span class="badge badge-warning">{{ t('market.outdated_badge') }}</span>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="mandi-price-hero">
+            <div>
+              <div style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted);">{{ t('market.modal_price') }}</div>
+              <div class="mandi-modal-price">₹{{ '%.0f'|format(m.modal_price) }}</div>
+            </div>
+            <span class="mandi-price-unit">{{ m.unit }}</span>
+          </div>
+
+          <div class="mandi-card-meta">
+            <div><i data-lucide="map-pin" class="icon" style="width:14px;height:14px;vertical-align:text-bottom;color:var(--accent);"></i> <strong>{{ m.market_name }}</strong></div>
+            <div class="muted">{{ m.district }}, {{ m.state }}</div>
+            <div class="muted"><i data-lucide="calendar" class="icon" style="width:13px;height:13px;vertical-align:text-bottom;"></i> {{ m.price_date }}</div>
+          </div>
+
+          <div class="mandi-card-footer">
+            <span class="muted" style="font-size:0.76rem;">{{ m.update_frequency }}</span>
+            <button
+              type="button"
+              class="btn btn-outline btn-sm mandi-view-details-btn"
+              data-commodity="{{ m.commodity }}"
+              data-variety="{{ m.variety or '-' }}"
+              data-market="{{ m.market_name }}"
+              data-district="{{ m.district }}"
+              data-state="{{ m.state }}"
+              data-min="{{ ('₹' ~ ('%.0f'|format(m.min_price))) if m.min_price is not none else '-' }}"
+              data-max="{{ ('₹' ~ ('%.0f'|format(m.max_price))) if m.max_price is not none else '-' }}"
+              data-modal="₹{{ '%.0f'|format(m.modal_price) }} {{ m.unit }}"
+              data-date="{{ m.price_date }}"
+              data-source="{{ m.source }}"
+              data-freq="{{ m.update_frequency }}"
+            >
+              {{ t('market.view_details') }}
+            </button>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+
+    <div id="explorer-empty-filter" class="empty-state" style="display:none;">
+      <p class="muted">{{ t('market.no_matching_rates') }}</p>
+    </div>
+
+    <div class="explorer-footer-bar">
+      <span id="explorer-count-label" class="muted" style="font-size:0.85rem;"></span>
+      <button type="button" id="explorer-load-more" class="btn btn-outline btn-sm" style="display:none;">
+        {{ t('market.load_more') }}
+      </button>
+    </div>
+  {% else %}
+    <div class="empty-state"><p class="muted">{{ t('dashboard.no_data') }}</p></div>
+  {% endif %}
+</section>
+
+<!-- Approved Local Buyer Offers -->
+<div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
+    <h2 class="card-title" style="margin:0;"><i data-lucide="handshake" class="icon" style="color:var(--accent);"></i> {{ t('market.buyer_tab') }}</h2>
+    <span class="badge badge-success">{{ t('status.approved') }}</span>
+  </div>
+  {% if buyer_offers %}
+    <div class="grid grid-2" style="gap:0.75rem;">
         {% for offer, buyer_user, buyer_profile in buyer_offers %}
           <div style="border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:0.95rem;">
             <div style="display:flex; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">
@@ -235,6 +341,40 @@
     {% else %}
       <div class="empty-state"><p class="muted">{{ t('market.no_offers') }}</p></div>
     {% endif %}
+</div>
+
+<!-- Mandi Rate Details Modal -->
+<div id="mandi-detail-modal" class="mandi-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="md-title">
+  <div class="mandi-modal">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem;">
+      <div>
+        <h3 id="md-title" style="margin:0; font-size:1.2rem;"></h3>
+        <div id="md-variety" class="muted" style="font-size:0.86rem; margin-top:0.15rem;"></div>
+      </div>
+      <button type="button" id="md-close-btn" class="btn btn-outline btn-sm">{{ t('market.close') }}</button>
+    </div>
+
+    <div class="mandi-detail-grid">
+      <div class="mandi-detail-stat">
+        <div class="muted" style="font-size:0.76rem;">{{ t('market.min_price') }}</div>
+        <strong id="md-min" style="font-size:1rem;"></strong>
+      </div>
+      <div class="mandi-detail-stat" style="border-color:var(--emerald); background:var(--accent-soft);">
+        <div style="font-size:0.76rem; color:var(--accent-text); font-weight:600;">{{ t('market.modal_price') }}</div>
+        <strong id="md-modal" style="font-size:1.05rem; color:var(--forest);"></strong>
+      </div>
+      <div class="mandi-detail-stat">
+        <div class="muted" style="font-size:0.76rem;">{{ t('market.max_price') }}</div>
+        <strong id="md-max" style="font-size:1rem;"></strong>
+      </div>
+    </div>
+
+    <div style="display:grid; gap:0.4rem; font-size:0.9rem;">
+      <div><strong>{{ t('market.market_name') }}:</strong> <span id="md-market"></span></div>
+      <div><strong>{{ t('auth.district') }} / {{ t('market.state') }}:</strong> <span id="md-location"></span></div>
+      <div><strong>{{ t('market.arrival_date') }}:</strong> <span id="md-date"></span></div>
+      <div><strong>{{ t('dashboard.source_label') }}:</strong> <span id="md-source"></span> (<span id="md-freq"></span>)</div>
+    </div>
   </div>
 </div>
 {% endblock %}
@@ -262,6 +402,94 @@ document.addEventListener("DOMContentLoaded", () => {
         },
         { timeout: 6000, maximumAge: 300000 }
       );
+    });
+  }
+
+  const marketForm = document.getElementById("market-form");
+  const skel = document.getElementById("explorer-skeletons");
+  if (marketForm && skel) {
+    marketForm.addEventListener("submit", () => {
+      skel.style.display = "grid";
+    });
+  }
+
+  // Agricultural Market Explorer: search, category chips, Load More, and View Details modal
+  const cards = Array.from(document.querySelectorAll("#explorer-cards-grid .mandi-rate-card"));
+  const searchInput = document.getElementById("explorer-search-input");
+  const chips = Array.from(document.querySelectorAll(".explorer-chip"));
+  const loadMoreBtn = document.getElementById("explorer-load-more");
+  const countLabel = document.getElementById("explorer-count-label");
+  const emptyFilter = document.getElementById("explorer-empty-filter");
+  const countTemplate = "{{ t('market.showing_count') }}";
+  let activeCat = "all";
+  let visibleLimit = 9;
+
+  function applyExplorerFilters() {
+    if (!cards.length) return;
+    const q = (searchInput ? searchInput.value : "").trim().toLowerCase();
+    const matched = cards.filter((card) => {
+      const catOk = activeCat === "all" || card.dataset.cat === activeCat;
+      const textOk = !q || (card.dataset.search || "").includes(q);
+      return catOk && textOk;
+    });
+    cards.forEach((c) => { c.style.display = "none"; });
+    const toShow = matched.slice(0, visibleLimit);
+    toShow.forEach((c) => { c.style.display = "flex"; });
+
+    if (emptyFilter) emptyFilter.style.display = matched.length === 0 ? "block" : "none";
+    if (loadMoreBtn) loadMoreBtn.style.display = matched.length > visibleLimit ? "inline-flex" : "none";
+    if (countLabel) {
+      countLabel.textContent = countTemplate
+        .replace("{shown}", String(toShow.length))
+        .replace("{total}", String(matched.length));
+    }
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener("input", () => {
+      visibleLimit = 9;
+      applyExplorerFilters();
+    });
+  }
+  chips.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      chips.forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      activeCat = chip.dataset.cat || "all";
+      visibleLimit = 9;
+      applyExplorerFilters();
+    });
+  });
+  if (loadMoreBtn) {
+    loadMoreBtn.addEventListener("click", () => {
+      visibleLimit += 9;
+      applyExplorerFilters();
+    });
+  }
+  applyExplorerFilters();
+
+  const modalEl = document.getElementById("mandi-detail-modal");
+  const closeBtn = document.getElementById("md-close-btn");
+  document.querySelectorAll(".mandi-view-details-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!modalEl) return;
+      document.getElementById("md-title").textContent = btn.dataset.commodity || "";
+      document.getElementById("md-variety").textContent = btn.dataset.variety || "-";
+      document.getElementById("md-min").textContent = btn.dataset.min || "-";
+      document.getElementById("md-modal").textContent = btn.dataset.modal || "-";
+      document.getElementById("md-max").textContent = btn.dataset.max || "-";
+      document.getElementById("md-market").textContent = btn.dataset.market || "";
+      document.getElementById("md-location").textContent = `${btn.dataset.district || ""}, ${btn.dataset.state || ""}`;
+      document.getElementById("md-date").textContent = btn.dataset.date || "";
+      document.getElementById("md-source").textContent = btn.dataset.source || "";
+      document.getElementById("md-freq").textContent = btn.dataset.freq || "";
+      modalEl.classList.add("open");
+    });
+  });
+  if (closeBtn && modalEl) {
+    closeBtn.addEventListener("click", () => modalEl.classList.remove("open"));
+    modalEl.addEventListener("click", (e) => {
+      if (e.target === modalEl) modalEl.classList.remove("open");
     });
   }
 
